@@ -17,6 +17,19 @@ check_apn_div(uint64_t iterations)
     APAC_ALWAYS_ASSERT(rmdr != NULL);
     APAC_ALWAYS_ASSERT(temp != NULL);
 
+    /* Edge case: (2^192) / (2^128 + 1) */
+    {
+        op2[0] = 0; op2[1] = 0; op2[2] = 0; op2[3] = 1;
+        op1[0] = 1; op1[1] = 0; op1[2] = 1;
+
+        apac_err_t ret = apn_div(quot, rmdr, op2, op1, 4, 0, 3);
+        APAC_ALWAYS_ASSERT(ret != APAC_OOM && ret != APAC_DIV_BY_ZERO);
+
+        APAC_ALWAYS_ASSERT(quot[0] == APN_DIG_MAX && quot[1] == 0);
+        APAC_ALWAYS_ASSERT(rmdr[0] == 1 && rmdr[1] == APN_DIG_MAX && rmdr[2] == 0);
+        APAC_ALWAYS_ASSERT(apn_cmp(rmdr, op1, 3) == -1);
+    }
+
     while (iterations--)
     {
         apn_size_t i = 0;
