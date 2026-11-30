@@ -59,7 +59,7 @@ apn_dig_t apn_recip_word_2by1(
     apn_dig_t d0 = d & 1;
     apn_dig_t d9 = d >> 55;
     apn_dig_t d40 = (d >> 24) + 1;
-    apn_dig_t d63 = (d >> 1) + d0;
+    apn_dig_t d63 = (d + 1) >> 1;
 
     apn_dig_t v0 = (apn_dig_t)D9_LUT[d9 - 256];
     apn_dig_t v1 = (v0 << 11) - ((v0 * v0 * d40) >> 40) - 1;
@@ -256,190 +256,109 @@ apn_dig_t apn_udiv_2by1(
     return q1;
 }
 
+
 /**
- * Algorithm 5: DIV3BY2
+ * Algorithm: DIVAPPR2
  *
- * Divide a 3-word numerator by a 2-word denominator using a precomputed
- * single-word reciprocal.
+ * Compute an approximate single-word quotient for schoolbook multiword
+ * division using a precomputed reciprocal of a 2-word divisor.
+ *
+ * Preconditions:
+ *   d1 >= beta / 2
+ *   <u1, u0> <= <d1, d0>
+ *
+ * Reciprocal:
+ *   v = floor((beta^3 - 1) / <d1, d0>) - beta
  *
  * Reference:
- *   Niels Moeller, Torbjorn Granlund
- *   "Improved Division by Invariant Integers"
+ *   Niels Moller
+ *   "Quotient approximation for schoolbook division"
+ *   August 21, 2026
  */
-apn_dig_t apn_udiv_3by2_quot(
-    apn_dig_t u2,
+apn_dig_t apn_udiv_2by2_appr(
     apn_dig_t u1,
     apn_dig_t u0,
     apn_dig_t d1,
     apn_dig_t d0,
-    apn_dig_t v   /* reciprocal */
+    apn_dig_t v
 )
 {
-    /* Preconditions from the paper */
     APAC_ASSERT(d1 & APN_DIG_HIGH_BIT);
-    APAC_ASSERT((d1 > u2) || (d1 == u2 && d0 > u1));
+    APAC_ASSERT((u1 < d1) || (u1 == d1 && u0 <= d0));
+
+    /* Check for saturated quotient estimate */
+    apn_dig_t lo = d0 - d1;
+    apn_dig_t b = (d0 < d1);
+    apn_dig_t hi = d1 - b;
+
+    apn_dig_t saturated =
+        (u1 > hi) | ((u1 == hi) & (u0 >= lo));
+
+    apn_dig_t q0, q1, q, p1;
 
 #if defined(APAC_WIN_X64)
 
-    uint64_t q0, q1;
-    uint64_t r0, r1;
-    uint64_t t0, t1;
-    uint8_t c;
+    /* Calculate <q1, q0> = v*u1 + <u1, u0> */
+    q0 = _umul128(v, u1, &q1);
 
-    /* Step 1: q = v * u2 */
-    q0 = _umul128(v, u2, &q1);
+    uint8_t carry = _addcarry_u64(0, q0, u0, &q0);
+    _addcarry_u64(carry, q1, u1, &q1);
 
-    /* Step 2: q += (u2,u1) */
-    c = _addcarry_u64(0, q0, u1, &q0);
-    c = _addcarry_u64(c, q1, u2, &q1);
+    /* Calculate q = q1 + 1 */
+    q = q1 + 1;
 
-    /* Step 3: r1 = u1 - q1 * d1 (mod 2^64) */
-    r1 = u1 - q1 * d1;
-
-    /* Step 4: t = d0 * q1 */
-    t0 = _umul128(d0, q1, &t1);
-
-    /* Step 5: r = (r1,u0) - (t1,t0) - (d1,d0) */
-    c = _subborrow_u64(0, u0, t0, &r0);
-    c = _subborrow_u64(c, r1, t1, &r1);
-    c = _subborrow_u64(0, r0, d0, &r0);
-    c = _subborrow_u64(c, r1, d1, &r1);
-
-    /* Step 6 */
-    q1++;
-
-    /* Steps 7-9 */
-    if (r1 >= q0)
-    {
-        q1--;
-        c = _addcarry_u64(0, r0, d0, &r0);
-        c = _addcarry_u64(c, r1, d1, &r1);
-    }
-
-    /* Steps 10-12 */
-    if ((r1 > d1) || (r1 == d1 && r0 >= d0))
-    {
-        q1++;
-        c = _subborrow_u64(0, r0, d0, &r0);
-        c = _subborrow_u64(c, r1, d1, &r1);
-    }
+    /* Calculate p1 = floor(q*d0 / beta) */
+    _umul128(q, d0, &p1);
 
 #elif defined(APAC_WIN_ARM64)
 
-    uint64_t q0, q1;
-    uint64_t r0, r1;
-    uint64_t t0, t1;
-    uint64_t carry;
-    uint64_t borrow;
+    /* Calculate <q1, q0> = v*u1 + <u1, u0> */
+    q0 = v * u1;
+    q1 = __umulh(v, u1);
 
-    /* Step 1: q = v * u2 */
-    q0 = v * u2;
-    q1 = __umulh(v, u2);
+    apn_dig_t old_q0 = q0;
+    q0 += u0;
 
-    /* Step 2: q += (u2,u1) */
-    uint64_t old = q0;
-    q0 += u1;
-    carry = (q0 < old);
-
-    q1 += u2;
+    apn_dig_t carry = (q0 < old_q0);
+    q1 += u1;
     q1 += carry;
 
-    /* Step 3: r1 = u1 - q1 * d1 (mod 2^64) */
-    r1 = u1 - q1 * d1;
+    /* Calculate q = q1 + 1 */
+    q = q1 + 1;
 
-    /* Step 4: t = d0 * q1 */
-    t0 = d0 * q1;
-    t1 = __umulh(d0, q1);
+    /* Calculate p1 = floor(q*d0 / beta) */
+    p1 = __umulh(q, d0);
 
-    /* Step 5: r = (r1,u0) - (t1,t0) - (d1,d0) */
-
-    borrow = (u0 < t0);
-    r0 = u0 - t0;
-
-    uint64_t tmp = r1 - t1;
-    borrow = (r1 < t1) + borrow;
-    r1 = tmp - (borrow != 0);
-
-    borrow = (r0 < d0);
-    r0 -= d0;
-
-    tmp = r1 - d1;
-    borrow = (r1 < d1) + borrow;
-    r1 = tmp - (borrow != 0);
-
-    /* Step 6 */
-    q1++;
-
-    /* Steps 7-9 */
-    if (r1 >= q0)
-    {
-        q1--;
-
-        old = r0;
-        r0 += d0;
-        carry = (r0 < old);
-
-        r1 += d1;
-        r1 += carry;
-    }
-
-    /* Steps 10-12 */
-    if ((r1 > d1) || (r1 == d1 && r0 >= d0))
-    {
-        q1++;
-
-        borrow = (r0 < d0);
-        r0 -= d0;
-
-        r1 = r1 - d1 - borrow;
-    }
-
-#elif defined(APAC_LINUX_X64) || defined(APAC_LINUX_ARM64)  || \
+#elif defined(APAC_LINUX_X64) || defined(APAC_LINUX_ARM64) || \
       defined(APAC_MACOS_X64) || defined(APAC_MACOS_ARM64)
 
-    __uint128_t q;
-    __uint128_t r;
-    __uint128_t d;
-    uint64_t q1, q0;
+    /* Calculate <q1, q0> = v*u1 + <u1, u0> */
+    __uint128_t prod = (__uint128_t)v * u1;
+    prod += ((__uint128_t)u1 << APN_DIG_BITS) | u0;
 
-    /* Step 1: q = v * u2 */
-    q = (__uint128_t)v * u2;
+    q0 = (apn_dig_t)prod;
+    q1 = (apn_dig_t)(prod >> APN_DIG_BITS);
 
-    /* Step 2: q += (u2,u1) */
-    q += ((__uint128_t)u2 << APN_DIG_BITS) | u1;
+    /* Calculate q = q1 + 1 */
+    q = q1 + 1;
 
-    q1 = (uint64_t)(q >> APN_DIG_BITS);
-    q0 = (uint64_t)q;
-
-    /* Step 3 */
-    uint64_t r1 = u1 - q1 * d1;
-
-    /* Step 4 */
-    __uint128_t t = (__uint128_t)d0 * q1;
-
-    /* Step 5 */
-    d = ((__uint128_t)d1 << APN_DIG_BITS) | d0;
-    r = ((__uint128_t)r1 << APN_DIG_BITS) | u0;
-    r = r - t - d;
-
-    /* Step 6 */
-    q1++;
-
-    /* Steps 7-9 */
-    if ((uint64_t)(r >> APN_DIG_BITS) >= q0)
-    {
-        q1--;
-        r += d;
-    }
-
-    /* Steps 10-12 */
-    if (r >= d)
-    {
-        q1++;
-        r -= d;
-    }
+    /* Calculate p1 = floor(q*d0 / beta) */
+    p1 = (apn_dig_t)(((__uint128_t)q * d0) >> APN_DIG_BITS);
 
 #endif
 
-    return (apn_dig_t)q1;
+    /* Calculate r = (u0 - q*d1 - p1 - 1) mod beta */
+    apn_dig_t r = u0 - q * d1 - p1 - 1;
+
+    /* First quotient adjustment */
+    apn_dig_t c1 = (r >= q0);
+    q -= c1;
+    r += (d1 + 1) * c1;
+
+    /* Second quotient adjustment */
+    apn_dig_t c2 = (r >= (d1 - 1));
+    q += c2;
+
+    /* Select saturated quotient when required */
+    return saturated ? APN_DIG_MAX : q;
 }

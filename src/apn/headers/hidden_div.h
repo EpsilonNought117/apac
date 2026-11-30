@@ -22,8 +22,7 @@ apn_dig_t apn_udiv_2by1(
     apn_dig_t* r
 );
 
-apn_dig_t apn_udiv_3by2_quot(
-    apn_dig_t u2,
+apn_dig_t apn_udiv_2by2_appr(
     apn_dig_t u1,
     apn_dig_t u0,
     apn_dig_t d1,
