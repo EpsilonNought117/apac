@@ -54,19 +54,17 @@ WHILE i LT 4
     
         mulx    rdi, rsi, QWORD PTR [r11 + i * 8]
         adox    rsi, r9
-        not     rsi
-        adcx    rsi, QWORD PTR [r10 + i * 8]
 
     ; Odd iteration
     ELSE
 
-        mulx    r9, rsi, QWORD PTR [r11 + i * 8]
+        mulx    r9,  rsi, QWORD PTR [r11 + i * 8]
         adox    rsi, rdi
-        not     rsi
-        adcx    rsi, QWORD PTR [r10 + i * 8]
     
     ENDIF
 
+    not     rsi
+    adcx    rsi, QWORD PTR [r10 + i * 8]
     mov     QWORD PTR [r10 + i * 8], rsi
 
 i = i + 1
@@ -99,9 +97,9 @@ remainder_loop:
 
 end_of_loop:
 
-    adox    r9,  rcx
+    adox    r9, rcx
     not     r9
-    adcx    r9,  QWORD PTR [r10]
+    adcx    r9, QWORD PTR [r10]
     mov     QWORD PTR [r10], r9
 
 end_of_func:
