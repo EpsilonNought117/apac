@@ -250,9 +250,13 @@ set(st_c_sources
     "src/apn/commons/basecase_div.c"
     "src/apn/commons/basecase_sqr.c"
     "src/apn/commons/basecase_mul.c"
+
     "src/apn/commons/dnc_div.c"
     "src/apn/commons/karatsuba_sqr.c"
     "src/apn/commons/karatsuba_mul.c"
+    "src/apn/commons/ntt_mul.c"
+    
+    "src/apn/commons/ntt_scalar.c"
     "src/apn/commons/div_helpers.c"
     "src/apn/commons/reduce_mod_p.c"
 )
@@ -347,10 +351,6 @@ target_compile_definitions(${apac_target} PRIVATE
     "$<$<AND:$<COMPILE_LANGUAGE:C>,$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>>:APAC_DISABLE_ASSERT>"
 )
 
-target_compile_definitions(${apac_target} PRIVATE
-    "$<$<AND:$<BOOL:${APAC_MT_FUNCS}>,$<COMPILE_LANGUAGE:C>>:APAC_MT_FUNCS>"
-)
-
 # --- APAC TESTS ----------------------------------------------------------------
 
 if (APAC_TESTS)
@@ -400,6 +400,12 @@ if (APAC_TESTS)
             ${apac_target}
         )
 
+        if(APAC_SHARED)
+            target_compile_definitions(${test_name} PRIVATE
+                $<$<COMPILE_LANGUAGE:C>:LIBAPAC_SHARED>
+            )
+        endif()
+
         target_include_directories(${test_name} PRIVATE
             ${PROJECT_SOURCE_DIR}/include
             ${PROJECT_SOURCE_DIR}/src/header
@@ -423,6 +429,12 @@ if (APAC_TUNE)
     add_executable(apn_tune
         "tuning/apn_tune.c"
     )
+
+    if(APAC_SHARED)
+        target_compile_definitions(apn_tune PRIVATE
+            $<$<COMPILE_LANGUAGE:C>:LIBAPAC_SHARED>
+        )
+    endif()
 
     target_link_libraries(apn_tune PRIVATE ${apac_target})
 
