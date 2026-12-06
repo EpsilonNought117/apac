@@ -15,7 +15,7 @@ apn_div_one(
     APAC_ASSERT(remainder != NULL);
     APAC_ASSERT(dividend != NULL);
     APAC_ASSERT(size_divd != 0);
-    APAC_ASSERT(size_divd < APN_SIZE_MAX - size_divd_frac);
+    APAC_ASSERT(size_divd < (APN_SIZE_MAX - size_divd_frac));
     APAC_PARTIAL_OVERLAP_BELOW(
         quotient, 
         size_divd + size_divd_frac, 
