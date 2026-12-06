@@ -98,7 +98,9 @@ addmul_one_adx_bmi2_x64:
 
 .Ladx_bmi2_x64_end_of_func:
 
+    setc    cl
     seto    al
+    or      al, cl
     movzx   rax, al
     ret
 
