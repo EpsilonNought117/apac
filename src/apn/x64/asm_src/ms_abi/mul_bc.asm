@@ -141,7 +141,7 @@ bef_pass2:
     shr     r9,  3
     and     rax, 7
     lea     r11, offset jump_table
-    lea     r11, [r11 + rax * 8]
+    mov     r11, QWORD PTR [r11 + rax * 8]
     
     ; now r11 contains the proper
     ; remainder size label offset
@@ -190,7 +190,7 @@ ENDM
 ALIGN 16
 pass2_bef_rmdr:
 
-    jmp     QWORD PTR [r11]
+    jmp     r11
 
 ALIGN 16
 jump_table:
