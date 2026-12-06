@@ -150,7 +150,8 @@ mul_bc_adx_bmi2_x64:
     shl     r14, 3
 
     lea     r12, [rip + .Ladx_bmi2_x64_jump_table]
-    lea     r12, [r12 + r13 * 8]
+    movsxd  rax, DWORD PTR [r12 + r13 * 4]
+    add     r12, rax                      
 
 .Ladx_bmi2_x64_pass2_outer_loop_start:
 
@@ -197,19 +198,19 @@ mul_bc_adx_bmi2_x64:
 .p2align 4
 .Ladx_bmi2_x64_pass2_bef_inner_rmdr:
 
-    jmp     QWORD PTR [r12]
+    jmp     r12
 
 .p2align 4
 .Ladx_bmi2_x64_jump_table:
 
-    .quad .Ladx_bmi2_x64_pass2_outer_loop_end
-    .quad .Ladx_bmi2_x64_rem1
-    .quad .Ladx_bmi2_x64_rem2
-    .quad .Ladx_bmi2_x64_rem3
-    .quad .Ladx_bmi2_x64_rem4
-    .quad .Ladx_bmi2_x64_rem5
-    .quad .Ladx_bmi2_x64_rem6
-    .quad .Ladx_bmi2_x64_rem7
+    .long .Ladx_bmi2_x64_pass2_outer_loop_end - .Ladx_bmi2_x64_jump_table
+    .long .Ladx_bmi2_x64_rem1 - .Ladx_bmi2_x64_jump_table
+    .long .Ladx_bmi2_x64_rem2 - .Ladx_bmi2_x64_jump_table
+    .long .Ladx_bmi2_x64_rem3 - .Ladx_bmi2_x64_jump_table
+    .long .Ladx_bmi2_x64_rem4 - .Ladx_bmi2_x64_jump_table
+    .long .Ladx_bmi2_x64_rem5 - .Ladx_bmi2_x64_jump_table
+    .long .Ladx_bmi2_x64_rem6 - .Ladx_bmi2_x64_jump_table
+    .long .Ladx_bmi2_x64_rem7 - .Ladx_bmi2_x64_jump_table
 
 # Generate remainder cases using a macro
 .macro REM_CASE outer
