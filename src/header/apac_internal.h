@@ -248,7 +248,7 @@ typedef struct apac_cpu_params
 
 } apac_cpu_params;
 
-extern apac_cpu_params curr_cpu;
+APAC_API apac_cpu_params curr_cpu;
 
 /* ---------------------------------------------------------------------------------------------- */
 /*                                  ALGORITHM SWITCHING THRESHOLDS                                */

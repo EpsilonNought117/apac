@@ -113,12 +113,9 @@ PRNG_SEED=0xC0FFEE ITERATIONS=16384 ctest --test-dir build --parallel 8
 
 ### Algorithm Threshold Tuning (apn_tune)
 
-The apn_tune utility benchmarks different algorithmic variants (e.g. basecase,
-Karatsuba) to determine optimal size thresholds
-for the target CPU.
+The apn_tune utility benchmarks different algorithmic variants (e.g. Karatsuba) to determine optimal size thresholds for the target CPU.
 
-This tool is not built by default.
-To enable it during configuration:
+This tool is not built by default. To enable it during configuration:
 
     cmake -DAPAC_TUNE=ON
 
