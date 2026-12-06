@@ -1,7 +1,6 @@
-#include "../../header/apac_internal.h"
+#include "../headers/ntt_primes.h"
 
-void
-apn_reduce_mod_p_u64(
+void apn_mod_p50_u64(
     apn_dig_t* arr2,
     const apn_dig_t* arr1,
     apn_size_t n,
@@ -33,8 +32,7 @@ APAC_UNROLL(4)
     }
 }
 
-void
-apn_reduce_mod_p_f64(
+void apn_mod_p50_f64(
     double* arr2,
     const apn_dig_t* arr1,
     apn_size_t n,

@@ -291,8 +291,7 @@ apn_dig_t apn_udiv_2by2_appr(
     apn_dig_t b = (d0 < d1);
     apn_dig_t hi = d1 - b;
 
-    apn_dig_t saturated =
-        (u1 > hi) | ((u1 == hi) & (u0 >= lo));
+    apn_dig_t saturated = (u1 > hi) | ((u1 == hi) && (u0 >= lo));
 
     apn_dig_t q0, q1, q, p1;
 

@@ -34,4 +34,13 @@ void apn_karatsuba_mul(
     apn_dig_t* temp
 );
 
+void apn_ntt_mul(
+    apn_dig_t* result,
+    const apn_dig_t* op1,
+    const apn_dig_t* op2,
+    apn_size_t size1,
+    apn_size_t size2,
+    apn_dig_t* temp
+);
+
 #endif

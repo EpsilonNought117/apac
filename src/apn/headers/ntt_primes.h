@@ -978,6 +978,26 @@ static const ntt_prime_t NTT_PRIMES[4] =
 #define INV02  0x09030DF6B0DFAULL
 #define INV03  0x1B2E49BD37A76ULL
 
+/* Functions for reducing values modulo a prime */
+
+void apn_mod_p50_u64(
+    apn_dig_t* arr2,
+    const apn_dig_t* arr1,
+    apn_size_t n,
+    apn_dig_t prime,
+    apn_dig_t magic,
+    apn_dig_t shift
+);
+
+void apn_mod_p50_f64(
+    double* arr2,
+    const apn_dig_t* arr1,
+    apn_size_t n,
+    apn_dig_t prime,
+    apn_dig_t magic,
+    apn_dig_t shift
+);
+
 #else
     #error "Only 64-bit systems supported!"
 #endif
