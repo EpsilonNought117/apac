@@ -150,8 +150,11 @@ extern void zen4_set_params(void);
 static uint64_t apac_xgetbv0(void)
 {
 #if defined(APAC_WIN_X64)
+
     return (uint64_t)_xgetbv(0);
-#else
+
+#elif defined(APAC_LINUX_X64) || defined(APAC_MAXOS_X64)
+
     uint32_t eax;
     uint32_t edx;
 
@@ -163,6 +166,7 @@ static uint64_t apac_xgetbv0(void)
     );
 
     return ((uint64_t)edx << 32) | eax;
+
 #endif
 }
 
