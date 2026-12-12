@@ -1,12 +1,5 @@
 #include "../headers/hidden_mul.h"
 
-/*
-*	TO DO:
-*		1) Write a verion with apn_cmp instead of apn_negate
-*		2) Compare performance gains/loss
-* 
-*/
-
 void apn_karatsuba_mul(
 	apn_dig_t* result,
 	const apn_dig_t* op1,
