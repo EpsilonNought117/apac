@@ -95,7 +95,7 @@ normalize_p50_avx_fma(
 __attribute((target("avx,fma")))
 #endif
 static void
-fwd_ntt_dif_cdlt64(
+fwd_ntt_dif_cdlt64_avx_fma(
     double* op1,
     __m256d vp,
     __m256d vp_inv,
@@ -103,6 +103,8 @@ fwd_ntt_dif_cdlt64(
     const double twd_tbl[CDLT_TBL_SIZE] 
 )
 {
+    __m256d max_val = _mm256_set1_pd((double)(1ULL << 53));
+
 APAC_UNROLL(4)
     for (apn_size_t j = 0; j < 16; j += 4)
     {
@@ -165,6 +167,11 @@ APAC_UNROLL(4)
         
         __m256d temp3 = sub_mod_p50_avx(d1, d3, vp);
         __m256d a3 = mul_mod_p50_avx_fma(temp3, twd3, vp, vp_inv);
+        
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a0, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a1, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a2, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a3, max_val, _CMP_LT_OQ)) == 0xF);
         
         _mm256_storeu_pd(&op1[j], a0);
         _mm256_storeu_pd(&op1[j + 16], a1);
@@ -231,6 +238,11 @@ APAC_UNROLL(4)
         __m256d a1 = mul_mod_p50_avx_fma(temp1, twd1, vp, vp_inv);
         __m256d a2 = mul_mod_p50_avx_fma(temp2, twd2, vp, vp_inv);
         __m256d a3 = mul_mod_p50_avx_fma(temp3, twd3, vp, vp_inv);
+
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a0, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a1, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a2, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a3, max_val, _CMP_LT_OQ)) == 0xF);
 
         _mm256_storeu_pd(&op1[j], a0);
         _mm256_storeu_pd(&op1[j + 4], a1);
@@ -315,6 +327,11 @@ APAC_UNROLL(4)
         __m256d b2 = _mm256_permute2f128_pd(t0, t2, 0x31);
         __m256d b3 = _mm256_permute2f128_pd(t1, t3, 0x31);
 
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b0, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b1, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b2, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b3, max_val, _CMP_LT_OQ)) == 0xF);
+
         _mm256_storeu_pd(&op1[j], b0);
         _mm256_storeu_pd(&op1[j + 4], b1);
         _mm256_storeu_pd(&op1[j + 8], b2);
@@ -326,7 +343,7 @@ APAC_UNROLL(4)
 __attribute__((target("avx,fma")))
 #endif
 static void
-inv_ntt_dit_cdlt64(
+inv_ntt_dit_cdlt64_avx_fma(
     double* op1,
     __m256d vp,
     __m256d vp_inv,
@@ -334,6 +351,8 @@ inv_ntt_dit_cdlt64(
     const double twd_inv_tbl[CDLT_TBL_SIZE]
 )
 {
+    __m256d max_val = _mm256_set1_pd((double)(1ULL << 53));
+
 APAC_UNROLL(4)
     for (apn_size_t j = 0; j < 64; j += 16)
     {
@@ -408,6 +427,11 @@ APAC_UNROLL(4)
         __m256d b2 = _mm256_permute2f128_pd(t0, t2, 0x31);
         __m256d b3 = _mm256_permute2f128_pd(t1, t3, 0x31);
 
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b0, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b1, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b2, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b3, max_val, _CMP_LT_OQ)) == 0xF);
+
         _mm256_storeu_pd(&op1[j],      b0);
         _mm256_storeu_pd(&op1[j + 4],  b1);
         _mm256_storeu_pd(&op1[j + 8],  b2);
@@ -478,6 +502,11 @@ APAC_UNROLL(4)
         __m256d a1 = add_mod_p50_avx(t1, t3, vp);
         __m256d a2 = sub_mod_p50_avx(t0, t2, vp);
         __m256d a3 = sub_mod_p50_avx(t1, t3, vp);
+
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a0, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a1, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a2, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a3, max_val, _CMP_LT_OQ)) == 0xF);
 
         _mm256_storeu_pd(&op1[j],      a0);
         _mm256_storeu_pd(&op1[j + 4],  a1);
@@ -567,6 +596,11 @@ APAC_UNROLL(4)
         a2 = normalize_p50_avx_fma(a2, vp, vp_inv);
         a3 = normalize_p50_avx_fma(a3, vp, vp_inv);
 
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a0, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a1, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a2, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a3, max_val, _CMP_LT_OQ)) == 0xF);
+
         _mm256_storeu_pd(&op1[j],      a0);
         _mm256_storeu_pd(&op1[j + 16], a1);
         _mm256_storeu_pd(&op1[j + 32], a2);
@@ -578,7 +612,7 @@ APAC_UNROLL(4)
 __attribute__((target("avx,fma")))
 #endif
 static void
-fwd_ntt_dif_cdlt32(
+fwd_ntt_dif_cdlt32_avx_fma(
     double* op1,
     __m256d vp,
     __m256d vp_inv,
@@ -586,6 +620,8 @@ fwd_ntt_dif_cdlt32(
     const double twd_tbl[CDLT_TBL_SIZE]
 )
 {
+    __m256d max_val = _mm256_set1_pd((double)(1ULL << 53));
+
 APAC_UNROLL(4)
     for (apn_size_t j = 0; j < 16; j += 4)
     {
@@ -618,6 +654,9 @@ APAC_UNROLL(4)
         __m256d d1 = sub_mod_p50_avx(c0, c1, vp);
         
         d1 = mul_mod_p50_avx_fma(d1, twd, vp, vp_inv);
+
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(d0, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(d1, max_val, _CMP_LT_OQ)) == 0xF);
 
         _mm256_storeu_pd(&op1[j], d0);
         _mm256_storeu_pd(&op1[j + 16], d1);
@@ -689,6 +728,11 @@ APAC_UNROLL(2)
         __m256d a2 = mul_mod_p50_avx_fma(temp2, twd2, vp, vp_inv);
         __m256d a3 = mul_mod_p50_avx_fma(temp3, twd3, vp, vp_inv);
 
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a0, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a1, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a2, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(a3, max_val, _CMP_LT_OQ)) == 0xF);
+
         _mm256_storeu_pd(&op1[j], a0);
         _mm256_storeu_pd(&op1[j + 4], a1);
         _mm256_storeu_pd(&op1[j + 8], a2);
@@ -699,38 +743,52 @@ APAC_UNROLL(2)
     for (apn_size_t j = 0; j < 32; j += 16)
     {
         /*
-            Growth analysis (v(x) = |x| / p),  p = 75 * (2 ^ 43) + 1 (50-bit prime)
+            Growth analysis (v(x) = |x| / p), where p = 75 * 2^43 + 1 (50-bit prime).
 
-            mul_mod growth coefficient: v(d) <= 0.5 + 0.15 * v(a) * v(b)
+            Multiplication growth bound: v(mul_mod(a, b)) <= 0.5 + 0.15 * v(a) * v(b)
 
-            Inputs:                         v(r0), v(r1), v(r2), v(r3) < 1
+            Initial inputs:              v(r0), v(r1), v(r2), v(r3) < 1.265
 
-            Transpose/shuffle stage:        v(x0), v(x1), v(x2), v(x3) < 1
-                                            (pure permutation, bounds unchanged)
+            Transpose/shuffle stage (pure permutation):
+                v(x0), v(x1), v(x2), v(x3) < 1.265
 
-            d0 = x0 + x2                    => v(d0) < 2
-            d1 = x0 - x2                    => v(d1) < 2
-            d2 = x1 + x3                    => v(d2) < 2
-            d3 = x1 - x3                    => v(d3) < 2
+            First butterfly:
 
-            d3 = mul_mod(d3, zeta)          => v(d3) <= 0.5 + 0.15 * 2 * 1 = 0.8
-            d0 = normalize(d0)              => v(d0) <= 0.51
+                d0 = x0 + x2              => v(d0) < 2.53
+                d1 = x0 - x2              => v(d1) < 2.53
+                d2 = x1 + x3              => v(d2) < 2.53
+                d3 = x1 - x3              => v(d3) < 2.53
 
-            a0 = d0 + d2                    => v(a0) < 0.51 + 2   = 2.51
-            a1 = d1 + d3                    => v(a1) < 2    + 0.8 = 2.8
-            a2 = d0 - d2                    => v(a2) < 0.51 + 2   = 2.51
-            a3 = d1 - d3                    => v(a3) < 2    + 0.8 = 2.8
+            Twiddle multiplication:
 
-            a0 = normalize(a0)              => v(a0) <= 0.51
-            a1 = normalize(a1)              => v(a1) <= 0.51
-            a2 = normalize(a2)              => v(a2) <= 0.51
-            a3 = normalize(a3)              => v(a3) <= 0.51
+                d3 = mul_mod(d3, zeta)     => v(d3) <= 0.5 + 0.15 * 2.53 * 1
+                                           => v(d3) <= 0.8795
 
-            Final transpose/shuffle:        v(b0), v(b1), v(b2), v(b3) <= 0.51
-                                            (pure permutation, bounds unchanged)
+            Normalize:
 
-            Maximum intermediate bound:     v(intermediate) < 2.8
-            Maximum stored output:          v(output) <= 0.51
+                d0 = normalize(d0)        => v(d0) <= 0.51
+
+            Second butterfly:
+
+                a0 = d0 + d2              => v(a0) < 0.51 + 2.53 = 3.04
+                a1 = d1 + d3              => v(a1) < 2.53 + 0.8795 = 3.4095
+                a2 = d0 - d2              => v(a2) < 0.51 + 2.53 = 3.04
+                a3 = d1 - d3              => v(a3) < 2.53 + 0.8795 = 3.4095
+
+            Normalize outputs:
+
+                a0 = normalize(a0)        => v(a0) <= 0.51
+                a1 = normalize(a1)        => v(a1) <= 0.51
+                a2 = normalize(a2)        => v(a2) <= 0.51
+                a3 = normalize(a3)        => v(a3) <= 0.51
+
+            Final transpose/shuffle (pure permutation):
+
+                v(b0), v(b1), v(b2), v(b3) <= 0.51
+
+            Maximum intermediate bound:      v(intermediate) < 3.4095
+
+            Maximum stored output:           v(output) <= 0.51
 
             Loop invariant restored.
         */
@@ -778,6 +836,11 @@ APAC_UNROLL(2)
         __m256d b2 = _mm256_permute2f128_pd(t0, t2, 0x31);
         __m256d b3 = _mm256_permute2f128_pd(t1, t3, 0x31);
 
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b0, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b1, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b2, max_val, _CMP_LT_OQ)) == 0xF);
+        APAC_ASSERT(_mm256_movemask_pd(_mm256_cmp_pd(b3, max_val, _CMP_LT_OQ)) == 0xF);
+
         _mm256_storeu_pd(&op1[j], b0);
         _mm256_storeu_pd(&op1[j + 4], b1);
         _mm256_storeu_pd(&op1[j + 8], b2);
@@ -789,7 +852,7 @@ APAC_UNROLL(2)
 __attribute__((target("avx,fma")))
 #endif
 static void
-inv_ntt_dit_cdlt32(
+inv_ntt_dit_cdlt32_avx_fma(
     double* op1,
     __m256d vp,
     __m256d vp_inv,
@@ -797,5 +860,5 @@ inv_ntt_dit_cdlt32(
     const double* twd_inv_tbl
 )
 {
-
+    __m256d max_val = _mm256_set1_pd((double)(1ULL << 53));
 }
