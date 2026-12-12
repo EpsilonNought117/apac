@@ -426,19 +426,20 @@ if (APAC_TUNE)
 
     message(STATUS "Building tuning utility")
 
-    add_executable(apn_tune
-        "tuning/apn_tune.c"
+    add_executable(apac_tune
+        "tuning/apac_tune.c"
+        "tuning/apac_utility.c"
     )
 
     if(APAC_SHARED)
-        target_compile_definitions(apn_tune PRIVATE
+        target_compile_definitions(apac_tune PRIVATE
             $<$<COMPILE_LANGUAGE:C>:LIBAPAC_SHARED>
         )
     endif()
 
-    target_link_libraries(apn_tune PRIVATE ${apac_target})
+    target_link_libraries(apac_tune PRIVATE ${apac_target})
 
-    target_include_directories(apn_tune PRIVATE
+    target_include_directories(apac_tune PRIVATE
         ${CMAKE_SOURCE_DIR}/include
     )
 

@@ -39,7 +39,7 @@ All options can be enabled or disabled during the CMake configuration step
 |---------------------|----------------------------------------------------------------------|---------|
 | `APAC_SHARED`       | Build **libapac** as a shared library (`.dll` / `.so`)               | `OFF`   |
 | `APAC_TESTS`        | Build the `apn_tests` program for correctness testing                | `OFF`   |
-| `APAC_TUNE`         | Build the `apn_tune` algorithm threshold tuning utility              | `OFF`   |
+| `APAC_TUNE`         | Build the `apac_tune` algorithm threshold tuning utility              | `OFF`   |
 
 ## Optimized Microarchitectures
 
@@ -111,9 +111,9 @@ set PRNG_SEED=0xC0FFEE && set ITERATIONS=16384 && ctest --test-dir build --paral
 PRNG_SEED=0xC0FFEE ITERATIONS=16384 ctest --test-dir build --parallel 8
 ```
 
-### Algorithm Threshold Tuning (apn_tune)
+### Algorithm Threshold Tuning (apac_tune)
 
-The apn_tune utility benchmarks different algorithmic variants (e.g. Karatsuba) to determine optimal size thresholds for the target CPU.
+The apac_tune utility benchmarks different algorithmic variants (e.g. Karatsuba) to determine optimal size thresholds for the target CPU.
 
 This tool is not built by default. To enable it during configuration:
 
@@ -121,7 +121,7 @@ This tool is not built by default. To enable it during configuration:
 
 Running the tuner:
 
-    ./<build-dir-name>/apn_tune <core_id> <seed>
+    ./<build-dir-name>/apac_tune <core_id> <seed>
 
 Where:
 
@@ -130,21 +130,21 @@ Where:
 
 Example:
 
-    ./apn_tune 4 0xC0FFEEC0DE
+    ./apac_tune 4 0xC0FFEEC0DE
 
 #### Turbo Boost Handling
 
-On **Windows**, `apn_tune` automatically disables CPU turbo boost using OS APIs
+On **Windows**, `apac_tune` automatically disables CPU turbo boost using OS APIs
 for the duration of the tuning run, and restores it upon normal program exit.
 This ensures stable and reproducible timing results.
 
-> **Warning:** Terminating `apn_tune` prematurely (e.g. via forced termination)
+> **Warning:** Terminating `apac_tune` prematurely (e.g. via forced termination)
 > may prevent turbo boost from being re-enabled. In such cases, the user will have to manually turn or turbo boost 
 or run the tuning utility again and let it terminate by itself. Rebooting the system might also re-enable turbo boost.
 
-On **non-Windows platforms**, turbo boost control is not performed by `apn_tune`.
+On **non-Windows platforms**, turbo boost control is not performed by `apac_tune`.
 Users must manually disable frequency scaling or turbo features to obtain stable \
 and accurate benchmark results.
 
-Note: Tuning results are CPU-specific. For best performance, run `apn_tune`
+Note: Tuning results are CPU-specific. For best performance, run `apac_tune`
 on the same machine where libapac will be deployed.
