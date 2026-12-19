@@ -3,33 +3,6 @@
 
 #include "../../header/apac_internal.h"
 
-/* ---------------------------- DIVISION-HELPER FUNCTIONS -------------------------------- */
-
-apn_dig_t apn_recip_word_2by1(
-    apn_dig_t d
-);
-
-apn_dig_t apn_recip_word_3by2(
-    apn_dig_t d1,
-    apn_dig_t d0
-);
-
-apn_dig_t apn_udiv_2by1(
-    apn_dig_t u1,
-    apn_dig_t u0,
-    apn_dig_t d,
-    apn_dig_t v,
-    apn_dig_t* r
-);
-
-apn_dig_t apn_udiv_2by2_appr(
-    apn_dig_t u1,
-    apn_dig_t u0,
-    apn_dig_t d1,
-    apn_dig_t d0,
-    apn_dig_t v
-);
-
 /* ----------------------------- DIVISION-MAIN FUNCTIONS --------------------------------- */
 
 /*

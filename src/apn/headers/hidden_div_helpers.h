@@ -1,4 +1,7 @@
-#include "../headers/hidden_div.h"
+#ifndef HIDDEN_DIV_HELPERS_H
+#define HIDDEN_DIV_HELPERS_H
+
+#include "../../header/apac_internal.h"
 
 /**
  * Algorithm 2: RECIPROCAL_WORD
@@ -10,7 +13,7 @@
  *   Niels Moeller, Torbjorn Granlund
  *   "Improved Division by Invariant Integers"
  */
-apn_dig_t apn_recip_word_2by1(
+static inline apn_dig_t apn_recip_word_2by1(
     apn_dig_t d
 )
 {
@@ -93,7 +96,7 @@ apn_dig_t apn_recip_word_2by1(
 
     uint8_t carry = (low64 + d) < low64;
     apn_dig_t v4 = v3 - (high64 + d + carry);
-    
+
     return v4;
 
 #endif
@@ -108,8 +111,8 @@ apn_dig_t apn_recip_word_2by1(
  *   Niels Moeller, Torbjorn Granlund
  *   "Improved Division by Invariant Integers"
  */
-apn_dig_t apn_recip_word_3by2(
-    apn_dig_t d1, 
+static inline apn_dig_t apn_recip_word_3by2(
+    apn_dig_t d1,
     apn_dig_t d0
 )
 {
@@ -176,7 +179,7 @@ apn_dig_t apn_recip_word_3by2(
  *   Niels Moeller, Torbjorn Granlund
  *   "Improved Division by Invariant Integers"
  */
-apn_dig_t apn_udiv_2by1(
+static inline apn_dig_t apn_udiv_2by1(
     apn_dig_t u1,
     apn_dig_t u0,
     apn_dig_t d,
@@ -243,14 +246,14 @@ apn_dig_t apn_udiv_2by1(
     {
         apn_dig_t m = (*r > q0);
         q1 -= m;
-        *r += d * m;
+        *r += m ? d : 0;
     }
 
     /* Step 8-10: second correction */
     {
         apn_dig_t m = (*r >= d);
         q1 += m;
-        *r -= d * m;
+        *r -= m ? d : 0;
     }
 
     return q1;
@@ -275,7 +278,7 @@ apn_dig_t apn_udiv_2by1(
  *   "Quotient approximation for schoolbook division"
  *   August 21, 2026
  */
-apn_dig_t apn_udiv_2by2_appr(
+static inline apn_dig_t apn_udiv_2by2_appr(
     apn_dig_t u1,
     apn_dig_t u0,
     apn_dig_t d1,
@@ -352,7 +355,7 @@ apn_dig_t apn_udiv_2by2_appr(
     /* First quotient adjustment */
     apn_dig_t c1 = (r >= q0);
     q -= c1;
-    r += (d1 + 1) * c1;
+    r += c1 ? (d1 + 1) : 0;
 
     /* Second quotient adjustment */
     apn_dig_t c2 = (r >= (d1 - 1));
@@ -361,3 +364,5 @@ apn_dig_t apn_udiv_2by2_appr(
     /* Select saturated quotient when required */
     return saturated ? APN_DIG_MAX : q;
 }
+
+#endif
