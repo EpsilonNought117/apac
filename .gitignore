@@ -1,10 +1,16 @@
-.vscode/
-*.json
-out/
-.vs/
-build/
-*.exe
-*.out
-*.bin
-*.o
-cpp.hint
+# ---------------------------------------------------------------------------
+# Root whitelist
+# ---------------------------------------------------------------------------
+
+/*
+
+!/include/
+!/src/
+!/tests/
+!/tuning/
+
+!/.gitignore
+!/CMakeLists.txt
+!/CMakePresets.json
+!/LICENSE
+!/README.md
