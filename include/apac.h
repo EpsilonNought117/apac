@@ -13,7 +13,8 @@
 /*                             PLATFORM SPECIFIC MACROS AND COMMON HEADER                         */
 /* ---------------------------------------------------------------------------------------------- */
 
-#include <stddef.h> // for size_t
+#include <stddef.h>  // for size_t
+#include <stdbool.h> // for bool and true/false
 
 #if defined(_WIN32)
 
@@ -178,7 +179,7 @@ apac_init_allocator(
 );
 
 APAC_API void 
-apac_init_cpu(void);
+apac_init_cpu(bool print_info);
 
 /* ---------------------------------------------------------------------------------------------- */
 /*                                            APN FUNCTIONS                                       */

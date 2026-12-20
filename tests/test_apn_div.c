@@ -136,7 +136,7 @@ check_apn_div(uint64_t iterations)
 int
 main(void)
 {
-    apac_init_cpu();
+    apac_init_cpu(false);
 
     char* prng_seed = getenv("PRNG_SEED");
     char* iter = getenv("ITERATIONS");

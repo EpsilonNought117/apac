@@ -147,35 +147,19 @@ apac_cpu_params curr_cpu =
 
 extern void zen4_set_params(void);
 
-static uint64_t apac_xgetbv0(void)
-{
-#if defined(APAC_WIN_X64)
+#include <stdio.h>
+#include <stdint.h>
+#include <stdbool.h>
 
-    return (uint64_t)_xgetbv(0);
-
-#elif defined(APAC_LINUX_X64) || defined(APAC_MAXOS_X64)
-
-    uint32_t eax;
-    uint32_t edx;
-
-    __asm__ volatile
-    (
-        "xgetbv"
-        : "=a"(eax), "=d"(edx)
-        : "c"(0)
-    );
-
-    return ((uint64_t)edx << 32) | eax;
-
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("xsave")))
 #endif
-}
-
-void apac_init_cpu(void)
+void apac_init_cpu(bool print_info)
 {
     int cpuInfo[4] = { 0 };
 
     /* ------------------------------------------------------------------------------------------ */
-    /*                                      CPUID LEAF 0                                            */
+    /*                                      CPUID LEAF 0                                          */
     /* ------------------------------------------------------------------------------------------ */
 
     CPUID(cpuInfo, 0);
@@ -185,19 +169,16 @@ void apac_init_cpu(void)
     const uint32_t vendor_edx = (uint32_t)cpuInfo[3];
     const uint32_t vendor_ecx = (uint32_t)cpuInfo[2];
 
-    const int is_amd =
-        (vendor_ebx == 0x68747541) &&  /* Auth */
-        (vendor_edx == 0x69746E65) &&  /* enti */
-        (vendor_ecx == 0x444D4163);    /* cAMD */
+    const int is_amd = (vendor_ebx == 0x68747541) &&
+                       (vendor_edx == 0x69746E65) &&
+                       (vendor_ecx == 0x444D4163);
 
-    const int is_intel =
-        (vendor_ebx == 0x756E6547) &&  /* Genu */
-        (vendor_edx == 0x49656E69) &&  /* ineI */
-        (vendor_ecx == 0x6C65746E);    /* ntel */
-
+    const int is_intel = (vendor_ebx == 0x756E6547) &&
+                         (vendor_edx == 0x49656E69) &&
+                         (vendor_ecx == 0x6C65746E);
 
     /* ------------------------------------------------------------------------------------------ */
-    /*                                      CPUID LEAF 1                                            */
+    /*                                      CPUID LEAF 1                                          */
     /* ------------------------------------------------------------------------------------------ */
 
     uint32_t signature = 0;
@@ -211,9 +192,24 @@ void apac_init_cpu(void)
         leaf1_ecx = (uint32_t)cpuInfo[2];
     }
 
+    const uint32_t base_family = (signature >> 8) & 0xF;
+    const uint32_t extended_family = (signature >> 20) & 0xFF;
+
+    const uint32_t family = (base_family != 0xF) ? 
+                            (base_family) : 
+                            (base_family + extended_family);
+
+    const uint32_t base_model = (signature >> 4) & 0xF;
+    const uint32_t extended_model = (signature >> 16) & 0xF;
+
+    const uint32_t model = (base_family == 0x6 || base_family == 0xF) ? 
+                           (base_model | (extended_model << 4)) : 
+                           (base_model);
+
+    const uint32_t stepping = signature & 0xF;
 
     /* ------------------------------------------------------------------------------------------ */
-    /*                                      CPUID LEAF 7                                            */
+    /*                                      CPUID LEAF 7                                          */
     /* ------------------------------------------------------------------------------------------ */
 
     uint32_t leaf7_ebx = 0;
@@ -224,27 +220,15 @@ void apac_init_cpu(void)
         leaf7_ebx = (uint32_t)cpuInfo[1];
     }
 
-    const int has_avx512_hw =
-        (leaf7_ebx & (1u << 16)) != 0;
+    const int has_avx512_hw = (leaf7_ebx & (1u << 16)) != 0;
 
 
     /* ------------------------------------------------------------------------------------------ */
-    /*                                  MICROARCHITECTURE DISPATCH                                  */
+    /*                                  MICROARCHITECTURE DISPATCH                                */
     /* ------------------------------------------------------------------------------------------ */
 
     if (is_amd && max_basic_leaf >= 1)
     {
-        const uint32_t base_family = (signature >> 8) & 0xF;
-        const uint32_t extended_family = (signature >> 20) & 0xFF;
-        const uint32_t family =
-            (base_family < 0xF)
-                ? base_family
-                : base_family + extended_family;
-
-        const uint32_t model =
-            ((signature >> 4) & 0xF) |
-            (((signature >> 16) & 0xF) << 4);
-
         switch (family)
         {
             case 0x1A:  /* Zen 5 */
@@ -259,41 +243,28 @@ void apac_init_cpu(void)
                 }
                 else if (model >= 0x10 && has_avx512_hw)
                 {
-                    /* Storm Peak (Threadripper 7000), Genoa (EPYC 9004) */
+                    /* Storm Peak / Genoa */
                     zen4_set_params();
                 }
                 else
                 {
-                    /* Add Zen 3 / Zen 3+ tuning here if required. */
+                    /* Add Zen 3 / Zen 3+ here */
                 }
                 break;
 
             case 0x17:  /* Zen 1 / Zen 2 */
-                /* Add Zen 1 / Zen 2 tuning here if required. */
                 break;
 
             default:
-                /* Add other AMD family handling here. */
                 break;
         }
     }
     else if (is_intel && max_basic_leaf >= 1)
     {
-        const uint32_t base_family = (signature >> 8) & 0xF;
-        const uint32_t extended_family = (signature >> 20) & 0xFF;
-        const uint32_t family =
-            (base_family != 0xF)
-                ? base_family
-                : base_family + extended_family;
-
         switch (family)
         {
             case 0x06:
             {
-                const uint32_t base_model = (signature >> 4) & 0xF;
-                const uint32_t extended_model = (signature >> 16) & 0xF;
-                const uint32_t model = (extended_model << 4) | base_model;
-
                 switch (model)
                 {
                     /* Add Intel model-specific tuning cases here. */
@@ -304,52 +275,88 @@ void apac_init_cpu(void)
             }
 
             default:
-                /* Add other Intel family handling here. */
                 break;
         }
     }
 
 
     /* ------------------------------------------------------------------------------------------ */
-    /*                                      ISA FEATURE DETECTION                                   */
+    /*                                      ISA FEATURE DETECTION                                 */
     /* ------------------------------------------------------------------------------------------ */
 
-    const int has_osxsave =
-        (leaf1_ecx & (1u << 27)) != 0;
+    const int has_osxsave  = (leaf1_ecx & (1u << 27)) != 0;
+    const int has_avx_hw   = (leaf1_ecx & (1u << 28)) != 0;
+    const int has_fma3_hw  = (leaf1_ecx & (1u << 12)) != 0;
 
-    const int has_avx_hw =
-        (leaf1_ecx & (1u << 28)) != 0;
+    uint64_t xcr0 = (has_osxsave && has_avx_hw) ? _xgetbv(0) : 0;
 
-    uint64_t xcr0 = 0;
+    const int has_avx     = has_osxsave && has_avx_hw && ((xcr0 & 0x06) == 0x06);
+    const int has_fma3    = has_avx && has_fma3_hw;
+    const int has_avx2    = has_avx && ((leaf7_ebx & (1u << 5)) != 0);
+    const int has_avx512f = has_avx && has_avx512_hw && ((xcr0 & 0xE6) == 0xE6);
+    const int has_bmi2    = (leaf7_ebx & (1u << 8)) != 0;
+    const int has_adx     = (leaf7_ebx & (1u << 19)) != 0;
 
-    if (has_osxsave && has_avx_hw)
+    /* ------------------------------------------------------------------------------------------ */
+    /*                                  CPU INFORMATION                                           */
+    /* ------------------------------------------------------------------------------------------ */
+
+    if (print_info)
     {
-        xcr0 = apac_xgetbv0();
+        char cpu_name[49] = { 0 };
+
+        CPUID(cpuInfo, 0x80000000);
+        const uint32_t max_extended_leaf = (uint32_t)cpuInfo[0];
+
+        if (max_extended_leaf >= 0x80000004)
+        {
+            for (uint32_t i = 0; i < 3; ++i)
+            {
+                CPUID(cpuInfo, 0x80000002 + i);
+                memcpy(&cpu_name[i * 16], cpuInfo, 16);
+            }
+        }
+
+        puts("\n");
+        printf("============================================================\n");
+        printf("                       CPU INFORMATION                      \n");
+        printf("============================================================\n");
+
+        /* CPU name */
+        printf("\n[Processor]\n");
+        printf("  Name            : %s\n",
+            cpu_name[0] ? cpu_name : "Unavailable");
+
+        /* Vendor */
+        printf("\n[Vendor]\n");
+
+        if (is_amd)         { printf("  AuthenticAMD\n"); }
+        else if (is_intel)  { printf("  GenuineIntel\n"); }
+        else                { printf("  Unknown\n");      }
+
+        /* Microarchitecture identification */
+        printf("\n[Microarchitecture Identification]\n");
+
+        printf("  Family          : 0x%X (%u)\n", family, family);
+        printf("  Model           : 0x%X (%u)\n", model, model);
+        printf("  Stepping        : 0x%X (%u)\n", stepping, stepping);
+        printf("  CPUID signature : 0x%08X\n", signature);
+
+        /* ISA features */
+        printf("\n[ISA Features]\n");
+
+        printf("  AVX             : %s\n", has_avx     ? "YES" : "NO");
+        printf("  FMA3            : %s\n", has_fma3    ? "YES" : "NO");
+        printf("  AVX2            : %s\n", has_avx2    ? "YES" : "NO");
+        printf("  AVX512F         : %s\n", has_avx512f ? "YES" : "NO");
+        printf("  BMI2            : %s\n", has_bmi2    ? "YES" : "NO");
+        printf("  ADX             : %s\n", has_adx     ? "YES" : "NO");
+
+        printf("\n============================================================\n\n");
     }
 
-    const int has_avx =
-        has_osxsave &&
-        has_avx_hw &&
-        ((xcr0 & 0x06) == 0x06);
-
-    const int has_avx2 =
-        has_avx &&
-        ((leaf7_ebx & (1u << 5)) != 0);
-
-    const int has_avx512f =
-        has_avx &&
-        has_avx512_hw &&
-        ((xcr0 & 0xE6) == 0xE6);
-
-    const int has_bmi2 =
-        (leaf7_ebx & (1u << 8)) != 0;
-
-    const int has_adx =
-        (leaf7_ebx & (1u << 19)) != 0;
-
-
     /* ------------------------------------------------------------------------------------------ */
-    /*                                  BASELINE FUNCTION POINTERS                                 */
+    /*                                  BASELINE FUNCTION POINTERS                                */
     /* ------------------------------------------------------------------------------------------ */
 
     /* Arithmetic: baseline x64. */
@@ -372,9 +379,8 @@ void apac_init_cpu(void)
     apn_cmp_ptr     = cmp_sse2;
     apn_is_zero_ptr = is_zero_sse2;
 
-
     /* ------------------------------------------------------------------------------------------ */
-    /*                                  ADX + BMI2 DISPATCH                                         */
+    /*                                  ADX + BMI2 DISPATCH                                       */
     /* ------------------------------------------------------------------------------------------ */
 
     if (has_adx && has_bmi2)

@@ -301,7 +301,7 @@ static apn_size_t get_dnc_div_threshold(void)
 
 int main(int argc, char** argv)
 {
-    apac_init_cpu();
+    apac_init_cpu(true);
 
     if (argc < 2 || argc > 3)
     {
@@ -358,6 +358,8 @@ int main(int argc, char** argv)
     apn_size_t dnc_div_thresh = get_dnc_div_threshold();
 
     apac_restore_dfs();
+
+    puts("\n\n");
 
     printf(
         "KARATSUBA_MUL_THRESHOLD  = (apn_size_t)(%" PRI_APN_SIZE ");\n",
