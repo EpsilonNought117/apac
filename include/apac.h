@@ -178,7 +178,7 @@ apac_init_allocator(
 );
 
 APAC_API void 
-apac_get_cpu_spec(void);
+apac_init_cpu(void);
 
 /* ---------------------------------------------------------------------------------------------- */
 /*                                            APN FUNCTIONS                                       */

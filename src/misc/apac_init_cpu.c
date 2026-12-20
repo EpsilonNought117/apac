@@ -170,7 +170,7 @@ static uint64_t apac_xgetbv0(void)
 #endif
 }
 
-void apac_get_cpu_spec(void)
+void apac_init_cpu(void)
 {
     int cpuInfo[4] = { 0 };
 

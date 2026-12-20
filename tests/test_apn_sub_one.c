@@ -134,7 +134,7 @@ check_apn_sub_one(uint64_t iterations)
 int
 main(void)
 {
-    apac_get_cpu_spec();
+    apac_init_cpu();
 
     char* prng_seed = getenv("PRNG_SEED");
     char* iter = getenv("ITERATIONS");

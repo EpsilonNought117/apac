@@ -444,7 +444,7 @@ set(st_c_sources
     # MISCELLANEOUS
 
     "src/misc/apac_init_alloc.c"
-    "src/misc/apac_get_cpu_spec.c"
+    "src/misc/apac_init_cpu.c"
 
     # APN PUBLIC API
 

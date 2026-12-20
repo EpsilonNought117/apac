@@ -339,7 +339,7 @@ int main(void)
         Initialize CPU detection and optimized dispatch tables.
         This must be called before using any other library functionality.
     */
-    apac_get_cpu_spec();
+    apac_init_cpu();
 
     /*
         OPTIONAL:
