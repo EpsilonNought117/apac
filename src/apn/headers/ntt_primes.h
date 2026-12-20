@@ -16,16 +16,16 @@ typedef enum ntt_tf_t
 #define MIN_CONV_LEN_POW2   (5U)
 
 #define CDLT_TBL_SIZE       (60ULL)      /* Size of radix-4 unrolled codelet tables */
-#define NTT_PRIMES_POW2     (43ULL)      /* Power of 2 in each prime                */
+#define NTT_PRIMES_POW2     (43ULL)      /* Power of 2 in each prime            */
 
-#define MIN_CONV_LEN        (1ULL << 5)  /* smallest transform size supported   */
+#define MIN_CONV_LEN        (1ULL << 6)  /* smallest transform size supported   */
 #define CRT3_MAX_CONV_LEN   (1ULL << 17) /* using the larger 3 primes           */
 #define CRT4_MAX_CONV_LEN   (1ULL << 42) /* when using all 4 primes             */
 
 typedef struct ntt_prime_t
 {
     apn_dig_t p;
-    apn_dig_t magic, shift;
+    apn_dig_t reduce_magic, reduce_shift;
 
     apn_dig_t twiddle[NTT_PRIMES_POW2];
     apn_dig_t twiddle_inv[NTT_PRIMES_POW2];
@@ -38,49 +38,24 @@ typedef struct ntt_prime_t
     double cdltf64_negacyclic_fwd[CDLT_TBL_SIZE];
     double cdltf64_negacyclic_inv[CDLT_TBL_SIZE];
 
-// For x86-64 CPUs that support either
-// AVX512-IFMA or AVX-IFMA
-#if defined(APAC_WIN_X64) || defined(APAC_LINUX_X64) || defined(APAC_MACOS_X64)
-
-    apn_dig_t prime_inv52;
-    apn_dig_t mtgmy_r2_ifma;
-
-// For ARM64 CPUs that support ARMv9 SVE (or SVE2 as well)
-#elif defined(APAC_WIN_ARM64) || defined(APAC_LINUX_ARM64) || defined(APAC_MACOS_ARM64)
-
-    apn_dig_t prime_inv64;
-    apn_dig_t mtgmy_r2_sve;
-
-#endif
-
-    apn_dig_t cdltu64_cyclic_fwd[CDLT_TBL_SIZE];
-    apn_dig_t cdltu64_cyclic_inv[CDLT_TBL_SIZE];
-    apn_dig_t cdltu64_negacyclic_fwd[CDLT_TBL_SIZE];
-    apn_dig_t cdltu64_negacyclic_inv[CDLT_TBL_SIZE];
+    apn_dig_t p_shifted;
+    apn_dig_t p_recip;
+    apn_dig_t p_shift_amt;
 
 } ntt_prime_t;
-
-/*
-    Primes used:
-
-    P0 = 11 * (2 ^ 43) + 1
-    P1 = 29 * (2 ^ 43) + 1
-    P2 = 51 * (2 ^ 43) + 1
-    P3 = 75 * (2 ^ 43) + 1
-*/
 
 static const ntt_prime_t NTT_PRIMES[4] =
 {
     {
-        /* --------------------------------------------------------------- */
-        /* p = 96757023244289       (0x580000000001)                       */
-        /* --------------------------------------------------------------- */
+    /* --------------------------------------------------------------- */
+    /* p = 96757023244289       (0x580000000001)               */
+    /* --------------------------------------------------------------- */
 
         .p = 96757023244289ULL,
 
-        .magic = 0xBA2E8BA2E8B810EDULL,
+        .reduce_magic = 0xBA2E8BA2E8B810EDULL,
 
-        .shift = 46ULL,
+        .reduce_shift = 46ULL,
 
         .twiddle =
         {
@@ -205,107 +180,22 @@ static const ntt_prime_t NTT_PRIMES[4] =
             0X1.0000000000000P+00 /* psi_inv^(0 ) */, 0X1.EF693B28E6B00P+44 /* psi_inv^(12) */, 0X1.AD83DAF7E8700P+44 /* psi_inv^(24) */, 0X1.4A3A6063F8640P+46 /* psi_inv^(36) */
         },
 
-#if defined(APAC_WIN_X64) || defined(APAC_LINUX_X64) || defined(APAC_MACOS_X64)
-        
-        .prime_inv52 = 0x057FFFFFFFFFFULL,
+        .p_shifted   = 0xB000000000020000ULL,
+        .p_recip     = 0x745D1745D17021D9ULL,
+        .p_shift_amt = 17ULL,
 
-        .mtgmy_r2_ifma = 0x03DD1745D1FBDULL,
-
-#elif defined(APAC_WIN_ARM64) || defined(APAC_LINUX_ARM64) || defined(APAC_MACOS_ARM64)
-        
-        .prime_inv64 = 0x000057FFFFFFFFFFULL,
-
-        .mtgmy_r2_sve = 0x0351FBC4C2A51ULL,
-
-#endif
-
-        .cdltu64_cyclic_fwd =
-        {
-            0x0000000000001ULL /* psi^(0 ) */, 0x0554B9812E10BULL /* psi^(1 ) */, 0x02C670334B6F0ULL /* psi^(2 ) */, 0x03DD83035DF9FULL /* psi^(3 ) */,
-            0x025DCF86F5D18ULL /* psi^(4 ) */, 0x02F484B91A127ULL /* psi^(5 ) */, 0x0060B76AF1D4FULL /* psi^(6 ) */, 0x002CE12FC06DBULL /* psi^(7 ) */,
-            0x02DC5D54156E1ULL /* psi^(8 ) */, 0x026A99C90D1BEULL /* psi^(9 ) */, 0x04DCD2A3CF89CULL /* psi^(10) */, 0x0342181146117ULL /* psi^(11) */,
-            0x0172D9D80FFFEULL /* psi^(12) */, 0x00867B70EA40DULL /* psi^(13) */, 0x0057167E701E8ULL /* psi^(14) */, 0x03942CDAD4093ULL /* psi^(15) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x02C670334B6F0ULL /* psi^(2 ) */, 0x025DCF86F5D18ULL /* psi^(4 ) */, 0x0060B76AF1D4FULL /* psi^(6 ) */,
-            0x02DC5D54156E1ULL /* psi^(8 ) */, 0x04DCD2A3CF89CULL /* psi^(10) */, 0x0172D9D80FFFEULL /* psi^(12) */, 0x0057167E701E8ULL /* psi^(14) */,
-            0x053BAABFB63EFULL /* psi^(16) */, 0x0556BB4EBE85CULL /* psi^(18) */, 0x03D27C250817AULL /* psi^(20) */, 0x01484AA90CDCCULL /* psi^(22) */,
-            0x0382FB1766230ULL /* psi^(24) */, 0x039096C4D7196ULL /* psi^(26) */, 0x03A76F14B278BULL /* psi^(28) */, 0x0333564E6D088ULL /* psi^(30) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x03DD83035DF9FULL /* psi^(3 ) */, 0x0060B76AF1D4FULL /* psi^(6 ) */, 0x026A99C90D1BEULL /* psi^(9 ) */,
-            0x0172D9D80FFFEULL /* psi^(12) */, 0x03942CDAD4093ULL /* psi^(15) */, 0x0556BB4EBE85CULL /* psi^(18) */, 0x00E7F12F0A00CULL /* psi^(21) */,
-            0x0382FB1766230ULL /* psi^(24) */, 0x02224200B476CULL /* psi^(27) */, 0x0333564E6D088ULL /* psi^(30) */, 0x002B467ED1EF6ULL /* psi^(33) */,
-            0x032230790A2E9ULL /* psi^(36) */, 0x05531ED03F926ULL /* psi^(39) */, 0x00A32D5C30765ULL /* psi^(42) */, 0x04F9848F15BF4ULL /* psi^(45) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x025DCF86F5D18ULL /* psi^(4 ) */, 0x02DC5D54156E1ULL /* psi^(8 ) */, 0x0172D9D80FFFEULL /* psi^(12) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x02DC5D54156E1ULL /* psi^(8 ) */, 0x053BAABFB63EFULL /* psi^(16) */, 0x0382FB1766230ULL /* psi^(24) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0172D9D80FFFEULL /* psi^(12) */, 0x0382FB1766230ULL /* psi^(24) */, 0x032230790A2E9ULL /* psi^(36) */
-        },
-
-        .cdltu64_cyclic_inv =
-        {
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x014C4DC28352FULL /* psi_inv^(1 ) */, 0x024CA9B192F79ULL /* psi_inv^(2 ) */, 0x02FFF31E5A288ULL /* psi_inv^(3 ) */,
-            0x01D890EB4D876ULL /* psi_inv^(4 ) */, 0x035DBDFF4B895ULL /* psi_inv^(5 ) */, 0x01EF693B28E6BULL /* psi_inv^(6 ) */, 0x050C087371347ULL /* psi_inv^(7 ) */,
-            0x01FD04E899DD1ULL /* psi_inv^(8 ) */, 0x0412307D5A61BULL /* psi_inv^(9 ) */, 0x0437B556F3235ULL /* psi_inv^(10) */, 0x04980ED0F5FF5ULL /* psi_inv^(11) */,
-            0x01AD83DAF7E87ULL /* psi_inv^(12) */, 0x003A684852056ULL /* psi_inv^(13) */, 0x002944B1417A5ULL /* psi_inv^(14) */, 0x051F299322A9AULL /* psi_inv^(15) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x024CA9B192F79ULL /* psi_inv^(2 ) */, 0x01D890EB4D876ULL /* psi_inv^(4 ) */, 0x01EF693B28E6BULL /* psi_inv^(6 ) */,
-            0x01FD04E899DD1ULL /* psi_inv^(8 ) */, 0x0437B556F3235ULL /* psi_inv^(10) */, 0x01AD83DAF7E87ULL /* psi_inv^(12) */, 0x002944B1417A5ULL /* psi_inv^(14) */,
-            0x0044554049C12ULL /* psi_inv^(16) */, 0x0528E9818FE19ULL /* psi_inv^(18) */, 0x040D2627F0003ULL /* psi_inv^(20) */, 0x00A32D5C30765ULL /* psi_inv^(22) */,
-            0x02A3A2ABEA920ULL /* psi_inv^(24) */, 0x051F48950E2B2ULL /* psi_inv^(26) */, 0x032230790A2E9ULL /* psi_inv^(28) */, 0x02B98FCCB4911ULL /* psi_inv^(30) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x02FFF31E5A288ULL /* psi_inv^(3 ) */, 0x01EF693B28E6BULL /* psi_inv^(6 ) */, 0x0412307D5A61BULL /* psi_inv^(9 ) */,
-            0x01AD83DAF7E87ULL /* psi_inv^(12) */, 0x051F299322A9AULL /* psi_inv^(15) */, 0x0528E9818FE19ULL /* psi_inv^(18) */, 0x023DE7EEB9EEAULL /* psi_inv^(21) */,
-            0x02A3A2ABEA920ULL /* psi_inv^(24) */, 0x028B7B46E5EDAULL /* psi_inv^(27) */, 0x02B98FCCB4911ULL /* psi_inv^(30) */, 0x0433B23D7CAD2ULL /* psi_inv^(33) */,
-            0x03A76F14B278BULL /* psi_inv^(36) */, 0x0073F78C8ECBAULL /* psi_inv^(39) */, 0x01484AA90CDCCULL /* psi_inv^(42) */, 0x054597B7ADFABULL /* psi_inv^(45) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x01D890EB4D876ULL /* psi_inv^(4 ) */, 0x01FD04E899DD1ULL /* psi_inv^(8 ) */, 0x01AD83DAF7E87ULL /* psi_inv^(12) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x01FD04E899DD1ULL /* psi_inv^(8 ) */, 0x0044554049C12ULL /* psi_inv^(16) */, 0x02A3A2ABEA920ULL /* psi_inv^(24) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x01AD83DAF7E87ULL /* psi_inv^(12) */, 0x02A3A2ABEA920ULL /* psi_inv^(24) */, 0x03A76F14B278BULL /* psi_inv^(36) */
-        },
-
-        .cdltu64_negacyclic_fwd =
-        {
-            0x0000000000001ULL /* psi^(0 ) */, 0x0496096398CD6ULL /* psi^(1 ) */, 0x0554B9812E10BULL /* psi^(2 ) */, 0x0486CC3E4C2DFULL /* psi^(3 ) */,
-            0x02C670334B6F0ULL /* psi^(4 ) */, 0x012C4AD41C64CULL /* psi^(5 ) */, 0x03DD83035DF9FULL /* psi^(6 ) */, 0x0012A5197ED75ULL /* psi^(7 ) */,
-            0x025DCF86F5D18ULL /* psi^(8 ) */, 0x0395A0D1C20E3ULL /* psi^(9 ) */, 0x02F484B91A127ULL /* psi^(10) */, 0x045CF9601D379ULL /* psi^(11) */,
-            0x0060B76AF1D4FULL /* psi^(12) */, 0x02A3C778AD5A8ULL /* psi^(13) */, 0x002CE12FC06DBULL /* psi^(14) */, 0x04390CA3541F0ULL /* psi^(15) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0554B9812E10BULL /* psi^(2 ) */, 0x02C670334B6F0ULL /* psi^(4 ) */, 0x03DD83035DF9FULL /* psi^(6 ) */,
-            0x025DCF86F5D18ULL /* psi^(8 ) */, 0x02F484B91A127ULL /* psi^(10) */, 0x0060B76AF1D4FULL /* psi^(12) */, 0x002CE12FC06DBULL /* psi^(14) */,
-            0x02DC5D54156E1ULL /* psi^(16) */, 0x026A99C90D1BEULL /* psi^(18) */, 0x04DCD2A3CF89CULL /* psi^(20) */, 0x0342181146117ULL /* psi^(22) */,
-            0x0172D9D80FFFEULL /* psi^(24) */, 0x00867B70EA40DULL /* psi^(26) */, 0x0057167E701E8ULL /* psi^(28) */, 0x03942CDAD4093ULL /* psi^(30) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0486CC3E4C2DFULL /* psi^(3 ) */, 0x03DD83035DF9FULL /* psi^(6 ) */, 0x0395A0D1C20E3ULL /* psi^(9 ) */,
-            0x0060B76AF1D4FULL /* psi^(12) */, 0x04390CA3541F0ULL /* psi^(15) */, 0x026A99C90D1BEULL /* psi^(18) */, 0x00B79D37210FDULL /* psi^(21) */,
-            0x0172D9D80FFFEULL /* psi^(24) */, 0x0480F01237B3EULL /* psi^(27) */, 0x03942CDAD4093ULL /* psi^(30) */, 0x03E6F99F3977FULL /* psi^(33) */,
-            0x0556BB4EBE85CULL /* psi^(36) */, 0x014890F27E41DULL /* psi^(39) */, 0x00E7F12F0A00CULL /* psi^(42) */, 0x01E65477EF086ULL /* psi^(45) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x02C670334B6F0ULL /* psi^(4 ) */, 0x025DCF86F5D18ULL /* psi^(8 ) */, 0x0060B76AF1D4FULL /* psi^(12) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x025DCF86F5D18ULL /* psi^(8 ) */, 0x02DC5D54156E1ULL /* psi^(16) */, 0x0172D9D80FFFEULL /* psi^(24) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0060B76AF1D4FULL /* psi^(12) */, 0x0172D9D80FFFEULL /* psi^(24) */, 0x0556BB4EBE85CULL /* psi^(36) */
-        },
-
-        .cdltu64_negacyclic_inv =
-        {
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0286208C62205ULL /* psi_inv^(1 ) */, 0x014C4DC28352FULL /* psi_inv^(2 ) */, 0x0484E59EB2BFEULL /* psi_inv^(3 ) */,
-            0x024CA9B192F79ULL /* psi_inv^(4 ) */, 0x022F4B39606A5ULL /* psi_inv^(5 ) */, 0x02FFF31E5A288ULL /* psi_inv^(6 ) */, 0x02355DF536397ULL /* psi_inv^(7 ) */,
-            0x01D890EB4D876ULL /* psi_inv^(8 ) */, 0x035E2AA31A21DULL /* psi_inv^(9 ) */, 0x035DBDFF4B895ULL /* psi_inv^(10) */, 0x04E68143C3A0AULL /* psi_inv^(11) */,
-            0x01EF693B28E6BULL /* psi_inv^(12) */, 0x051BC9C6E7DF4ULL /* psi_inv^(13) */, 0x050C087371347ULL /* psi_inv^(14) */, 0x0570A85446B99ULL /* psi_inv^(15) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x014C4DC28352FULL /* psi_inv^(2 ) */, 0x024CA9B192F79ULL /* psi_inv^(4 ) */, 0x02FFF31E5A288ULL /* psi_inv^(6 ) */,
-            0x01D890EB4D876ULL /* psi_inv^(8 ) */, 0x035DBDFF4B895ULL /* psi_inv^(10) */, 0x01EF693B28E6BULL /* psi_inv^(12) */, 0x050C087371347ULL /* psi_inv^(14) */,
-            0x01FD04E899DD1ULL /* psi_inv^(16) */, 0x0412307D5A61BULL /* psi_inv^(18) */, 0x0437B556F3235ULL /* psi_inv^(20) */, 0x04980ED0F5FF5ULL /* psi_inv^(22) */,
-            0x01AD83DAF7E87ULL /* psi_inv^(24) */, 0x003A684852056ULL /* psi_inv^(26) */, 0x002944B1417A5ULL /* psi_inv^(28) */, 0x051F299322A9AULL /* psi_inv^(30) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0484E59EB2BFEULL /* psi_inv^(3 ) */, 0x02FFF31E5A288ULL /* psi_inv^(6 ) */, 0x035E2AA31A21DULL /* psi_inv^(9 ) */,
-            0x01EF693B28E6BULL /* psi_inv^(12) */, 0x0570A85446B99ULL /* psi_inv^(15) */, 0x0412307D5A61BULL /* psi_inv^(18) */, 0x031A65303181FULL /* psi_inv^(21) */,
-            0x01AD83DAF7E87ULL /* psi_inv^(24) */, 0x057131E75F810ULL /* psi_inv^(27) */, 0x051F299322A9AULL /* psi_inv^(30) */, 0x007E2CD197F00ULL /* psi_inv^(33) */,
-            0x0528E9818FE19ULL /* psi_inv^(36) */, 0x044179B53C125ULL /* psi_inv^(39) */, 0x023DE7EEB9EEAULL /* psi_inv^(42) */, 0x04070D91D8B94ULL /* psi_inv^(45) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x024CA9B192F79ULL /* psi_inv^(4 ) */, 0x01D890EB4D876ULL /* psi_inv^(8 ) */, 0x01EF693B28E6BULL /* psi_inv^(12) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x01D890EB4D876ULL /* psi_inv^(8 ) */, 0x01FD04E899DD1ULL /* psi_inv^(16) */, 0x01AD83DAF7E87ULL /* psi_inv^(24) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x01EF693B28E6BULL /* psi_inv^(12) */, 0x01AD83DAF7E87ULL /* psi_inv^(24) */, 0x0528E9818FE19ULL /* psi_inv^(36) */
-        }
     },
 
     {
-        /* --------------------------------------------------------------- */
-        /* p = 255086697644033      (0xE80000000001)                       */
-        /* --------------------------------------------------------------- */
+    /* --------------------------------------------------------------- */
+    /* p = 255086697644033      (0xE80000000001)               */
+    /* --------------------------------------------------------------- */
 
         .p = 255086697644033ULL,
 
-        .magic = 0x8D3DCB08D3DC14B3ULL,
+        .reduce_magic = 0x8D3DCB08D3DC14B3ULL,
 
-        .shift = 47ULL,
+        .reduce_shift = 47ULL,
 
         .twiddle =
         {
@@ -430,107 +320,22 @@ static const ntt_prime_t NTT_PRIMES[4] =
             0X1.0000000000000P+00 /* psi_inv^(0 ) */, 0X1.03550FFC39580P+46 /* psi_inv^(12) */, 0X1.6271B31D41380P+46 /* psi_inv^(24) */, 0X1.4E5F3D627E460P+47 /* psi_inv^(36) */
         },
 
-#if defined(APAC_WIN_X64) || defined(APAC_LINUX_X64) || defined(APAC_MACOS_X64)
-        
-        .prime_inv52 = 0x0E7FFFFFFFFFFULL,
+        .p_shifted   = 0xE800000000010000ULL,
+        .p_recip     = 0x1A7B9611A7B82965ULL,
+        .p_shift_amt = 16ULL,
 
-        .mtgmy_r2_ifma = 0x05C69EE5847D7ULL,
-
-#elif defined(APAC_WIN_ARM64) || defined(APAC_LINUX_ARM64) || defined(APAC_MACOS_ARM64)
-        
-        .prime_inv64 = 0x0000E7FFFFFFFFFFULL,
-        
-        .mtgmy_r2_sve = 0x09047D69A06B3ULL,
-
-#endif
-
-        .cdltu64_cyclic_fwd =
-        {
-            0x0000000000001ULL /* psi^(0 ) */, 0x00F382BB0866EULL /* psi^(1 ) */, 0x022027A2D98FDULL /* psi^(2 ) */, 0x0492CE36EA1DCULL /* psi^(3 ) */,
-            0x068E7F865C2B0ULL /* psi^(4 ) */, 0x0B4F9A1C9F19BULL /* psi^(5 ) */, 0x02767186ACCE8ULL /* psi^(6 ) */, 0x0471683970B18ULL /* psi^(7 ) */,
-            0x0B3D86C4AEAD3ULL /* psi^(8 ) */, 0x05FFC55B6FEA9ULL /* psi^(9 ) */, 0x0B38C1D47C492ULL /* psi^(10) */, 0x06F0C862A6304ULL /* psi^(11) */,
-            0x0E6F8A4BBBB69ULL /* psi^(12) */, 0x0756DA307471CULL /* psi^(13) */, 0x040D0614EC0DEULL /* psi^(14) */, 0x03B5271A83684ULL /* psi^(15) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x022027A2D98FDULL /* psi^(2 ) */, 0x068E7F865C2B0ULL /* psi^(4 ) */, 0x02767186ACCE8ULL /* psi^(6 ) */,
-            0x0B3D86C4AEAD3ULL /* psi^(8 ) */, 0x0B38C1D47C492ULL /* psi^(10) */, 0x0E6F8A4BBBB69ULL /* psi^(12) */, 0x040D0614EC0DEULL /* psi^(14) */,
-            0x026B44ADE5793ULL /* psi^(16) */, 0x0DAECF6F9872FULL /* psi^(18) */, 0x08F639338AFB3ULL /* psi^(20) */, 0x001E540E55A1AULL /* psi^(22) */,
-            0x00347682D9FFBULL /* psi^(24) */, 0x0A72ABC00F1ABULL /* psi^(26) */, 0x06506E8259741ULL /* psi^(28) */, 0x00C0CFA4E1C81ULL /* psi^(30) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0492CE36EA1DCULL /* psi^(3 ) */, 0x02767186ACCE8ULL /* psi^(6 ) */, 0x05FFC55B6FEA9ULL /* psi^(9 ) */,
-            0x0E6F8A4BBBB69ULL /* psi^(12) */, 0x03B5271A83684ULL /* psi^(15) */, 0x0DAECF6F9872FULL /* psi^(18) */, 0x02314BD477757ULL /* psi^(21) */,
-            0x00347682D9FFBULL /* psi^(24) */, 0x08B73C5958D39ULL /* psi^(27) */, 0x00C0CFA4E1C81ULL /* psi^(30) */, 0x0D8C7D44F7993ULL /* psi^(33) */,
-            0x07F18079A3D51ULL /* psi^(36) */, 0x0A0E97C68F4E9ULL /* psi^(39) */, 0x03473E2B83B6FULL /* psi^(42) */, 0x072925CF8B8E5ULL /* psi^(45) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x068E7F865C2B0ULL /* psi^(4 ) */, 0x0B3D86C4AEAD3ULL /* psi^(8 ) */, 0x0E6F8A4BBBB69ULL /* psi^(12) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0B3D86C4AEAD3ULL /* psi^(8 ) */, 0x026B44ADE5793ULL /* psi^(16) */, 0x00347682D9FFBULL /* psi^(24) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0E6F8A4BBBB69ULL /* psi^(12) */, 0x00347682D9FFBULL /* psi^(24) */, 0x07F18079A3D51ULL /* psi^(36) */
-        },
-
-        .cdltu64_cyclic_inv =
-        {
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0707CAC72ED63ULL /* psi_inv^(1 ) */, 0x0DBF305B1E380ULL /* psi_inv^(2 ) */, 0x098AD4C7BAB63ULL /* psi_inv^(3 ) */,
-            0x082F917DA68C0ULL /* psi_inv^(4 ) */, 0x05C8C3A6A72C8ULL /* psi_inv^(5 ) */, 0x040D543FF0E56ULL /* psi_inv^(6 ) */, 0x0E1DB45F55B5FULL /* psi_inv^(7 ) */,
-            0x0E4B897D26006ULL /* psi_inv^(8 ) */, 0x0102595AE959CULL /* psi_inv^(9 ) */, 0x0E61ABF1AA5E7ULL /* psi_inv^(10) */, 0x0C4EB42B888AAULL /* psi_inv^(11) */,
-            0x0589C6CC7504EULL /* psi_inv^(12) */, 0x002BA08D38E8DULL /* psi_inv^(13) */, 0x00D13090678D2ULL /* psi_inv^(14) */, 0x04B278AD44162ULL /* psi_inv^(15) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0DBF305B1E380ULL /* psi_inv^(2 ) */, 0x082F917DA68C0ULL /* psi_inv^(4 ) */, 0x040D543FF0E56ULL /* psi_inv^(6 ) */,
-            0x0E4B897D26006ULL /* psi_inv^(8 ) */, 0x0E61ABF1AA5E7ULL /* psi_inv^(10) */, 0x0589C6CC7504EULL /* psi_inv^(12) */, 0x00D13090678D2ULL /* psi_inv^(14) */,
-            0x0C14BB521A86EULL /* psi_inv^(16) */, 0x0A72F9EB13F23ULL /* psi_inv^(18) */, 0x001075B444498ULL /* psi_inv^(20) */, 0x03473E2B83B6FULL /* psi_inv^(22) */,
-            0x0342793B5152EULL /* psi_inv^(24) */, 0x0C098E7953319ULL /* psi_inv^(26) */, 0x07F18079A3D51ULL /* psi_inv^(28) */, 0x0C5FD85D26704ULL /* psi_inv^(30) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x098AD4C7BAB63ULL /* psi_inv^(3 ) */, 0x040D543FF0E56ULL /* psi_inv^(6 ) */, 0x0102595AE959CULL /* psi_inv^(9 ) */,
-            0x0589C6CC7504EULL /* psi_inv^(12) */, 0x04B278AD44162ULL /* psi_inv^(15) */, 0x0A72F9EB13F23ULL /* psi_inv^(18) */, 0x078F379D59CFDULL /* psi_inv^(21) */,
-            0x0342793B5152EULL /* psi_inv^(24) */, 0x033065E360E66ULL /* psi_inv^(27) */, 0x0C5FD85D26704ULL /* psi_inv^(30) */, 0x07783538D129EULL /* psi_inv^(33) */,
-            0x06506E8259741ULL /* psi_inv^(36) */, 0x00624BA0AA4A2ULL /* psi_inv^(39) */, 0x001E540E55A1AULL /* psi_inv^(42) */, 0x0E545F72C7174ULL /* psi_inv^(45) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x082F917DA68C0ULL /* psi_inv^(4 ) */, 0x0E4B897D26006ULL /* psi_inv^(8 ) */, 0x0589C6CC7504EULL /* psi_inv^(12) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0E4B897D26006ULL /* psi_inv^(8 ) */, 0x0C14BB521A86EULL /* psi_inv^(16) */, 0x0342793B5152EULL /* psi_inv^(24) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0589C6CC7504EULL /* psi_inv^(12) */, 0x0342793B5152EULL /* psi_inv^(24) */, 0x06506E8259741ULL /* psi_inv^(36) */
-        },
-
-        .cdltu64_negacyclic_fwd =
-        {
-            0x0000000000001ULL /* psi^(0 ) */, 0x088E7897DD639ULL /* psi^(1 ) */, 0x00F382BB0866EULL /* psi^(2 ) */, 0x06970A5B168D8ULL /* psi^(3 ) */,
-            0x022027A2D98FDULL /* psi^(4 ) */, 0x08C0BAD6FADD0ULL /* psi^(5 ) */, 0x0492CE36EA1DCULL /* psi^(6 ) */, 0x03D1682AA4DEDULL /* psi^(7 ) */,
-            0x068E7F865C2B0ULL /* psi^(8 ) */, 0x05313C547062CULL /* psi^(9 ) */, 0x0B4F9A1C9F19BULL /* psi^(10) */, 0x0CACC647B5AC5ULL /* psi^(11) */,
-            0x02767186ACCE8ULL /* psi^(12) */, 0x06E437969C50FULL /* psi^(13) */, 0x0471683970B18ULL /* psi^(14) */, 0x03C68C83F8FF9ULL /* psi^(15) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x00F382BB0866EULL /* psi^(2 ) */, 0x022027A2D98FDULL /* psi^(4 ) */, 0x0492CE36EA1DCULL /* psi^(6 ) */,
-            0x068E7F865C2B0ULL /* psi^(8 ) */, 0x0B4F9A1C9F19BULL /* psi^(10) */, 0x02767186ACCE8ULL /* psi^(12) */, 0x0471683970B18ULL /* psi^(14) */,
-            0x0B3D86C4AEAD3ULL /* psi^(16) */, 0x05FFC55B6FEA9ULL /* psi^(18) */, 0x0B38C1D47C492ULL /* psi^(20) */, 0x06F0C862A6304ULL /* psi^(22) */,
-            0x0E6F8A4BBBB69ULL /* psi^(24) */, 0x0756DA307471CULL /* psi^(26) */, 0x040D0614EC0DEULL /* psi^(28) */, 0x03B5271A83684ULL /* psi^(30) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x06970A5B168D8ULL /* psi^(3 ) */, 0x0492CE36EA1DCULL /* psi^(6 ) */, 0x05313C547062CULL /* psi^(9 ) */,
-            0x02767186ACCE8ULL /* psi^(12) */, 0x03C68C83F8FF9ULL /* psi^(15) */, 0x05FFC55B6FEA9ULL /* psi^(18) */, 0x0CCB3F518271DULL /* psi^(21) */,
-            0x0E6F8A4BBBB69ULL /* psi^(24) */, 0x008458E576B27ULL /* psi^(27) */, 0x03B5271A83684ULL /* psi^(30) */, 0x066F706C4E68BULL /* psi^(33) */,
-            0x0DAECF6F9872FULL /* psi^(36) */, 0x0DAFE09D68870ULL /* psi^(39) */, 0x02314BD477757ULL /* psi^(42) */, 0x081D7BB4E274BULL /* psi^(45) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x022027A2D98FDULL /* psi^(4 ) */, 0x068E7F865C2B0ULL /* psi^(8 ) */, 0x02767186ACCE8ULL /* psi^(12) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x068E7F865C2B0ULL /* psi^(8 ) */, 0x0B3D86C4AEAD3ULL /* psi^(16) */, 0x0E6F8A4BBBB69ULL /* psi^(24) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x02767186ACCE8ULL /* psi^(12) */, 0x0E6F8A4BBBB69ULL /* psi^(24) */, 0x0DAECF6F9872FULL /* psi^(36) */
-        },
-
-        .cdltu64_negacyclic_inv =
-        {
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x07B064A2247F6ULL /* psi_inv^(1 ) */, 0x0707CAC72ED63ULL /* psi_inv^(2 ) */, 0x0612F7B08DC50ULL /* psi_inv^(3 ) */,
-            0x0DBF305B1E380ULL /* psi_inv^(4 ) */, 0x0D7DCA17B88E5ULL /* psi_inv^(5 ) */, 0x098AD4C7BAB63ULL /* psi_inv^(6 ) */, 0x07311166D25D2ULL /* psi_inv^(7 ) */,
-            0x082F917DA68C0ULL /* psi_inv^(8 ) */, 0x0CD50282DDD34ULL /* psi_inv^(9 ) */, 0x05C8C3A6A72C8ULL /* psi_inv^(10) */, 0x059E13D232401ULL /* psi_inv^(11) */,
-            0x040D543FF0E56ULL /* psi_inv^(12) */, 0x06272ABF797BDULL /* psi_inv^(13) */, 0x0E1DB45F55B5FULL /* psi_inv^(14) */, 0x04991903690CBULL /* psi_inv^(15) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0707CAC72ED63ULL /* psi_inv^(2 ) */, 0x0DBF305B1E380ULL /* psi_inv^(4 ) */, 0x098AD4C7BAB63ULL /* psi_inv^(6 ) */,
-            0x082F917DA68C0ULL /* psi_inv^(8 ) */, 0x05C8C3A6A72C8ULL /* psi_inv^(10) */, 0x040D543FF0E56ULL /* psi_inv^(12) */, 0x0E1DB45F55B5FULL /* psi_inv^(14) */,
-            0x0E4B897D26006ULL /* psi_inv^(16) */, 0x0102595AE959CULL /* psi_inv^(18) */, 0x0E61ABF1AA5E7ULL /* psi_inv^(20) */, 0x0C4EB42B888AAULL /* psi_inv^(22) */,
-            0x0589C6CC7504EULL /* psi_inv^(24) */, 0x002BA08D38E8DULL /* psi_inv^(26) */, 0x00D13090678D2ULL /* psi_inv^(28) */, 0x04B278AD44162ULL /* psi_inv^(30) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0612F7B08DC50ULL /* psi_inv^(3 ) */, 0x098AD4C7BAB63ULL /* psi_inv^(6 ) */, 0x0CD50282DDD34ULL /* psi_inv^(9 ) */,
-            0x040D543FF0E56ULL /* psi_inv^(12) */, 0x04991903690CBULL /* psi_inv^(15) */, 0x0102595AE959CULL /* psi_inv^(18) */, 0x07C97DDEEE2B5ULL /* psi_inv^(21) */,
-            0x0589C6CC7504EULL /* psi_inv^(24) */, 0x03F60B180DA62ULL /* psi_inv^(27) */, 0x04B278AD44162ULL /* psi_inv^(30) */, 0x08D386B999A18ULL /* psi_inv^(33) */,
-            0x0A72F9EB13F23ULL /* psi_inv^(36) */, 0x09685D149FD33ULL /* psi_inv^(39) */, 0x078F379D59CFDULL /* psi_inv^(42) */, 0x00EAC6C06EBAFULL /* psi_inv^(45) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0DBF305B1E380ULL /* psi_inv^(4 ) */, 0x082F917DA68C0ULL /* psi_inv^(8 ) */, 0x040D543FF0E56ULL /* psi_inv^(12) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x082F917DA68C0ULL /* psi_inv^(8 ) */, 0x0E4B897D26006ULL /* psi_inv^(16) */, 0x0589C6CC7504EULL /* psi_inv^(24) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x040D543FF0E56ULL /* psi_inv^(12) */, 0x0589C6CC7504EULL /* psi_inv^(24) */, 0x0A72F9EB13F23ULL /* psi_inv^(36) */
-        }
     },
 
     {
-        /* --------------------------------------------------------------- */
-        /* p = 448600744132609      (0x1980000000001)                      */
-        /* --------------------------------------------------------------- */
+    /* --------------------------------------------------------------- */
+    /* p = 448600744132609      (0x1980000000001)               */
+    /* --------------------------------------------------------------- */
 
         .p = 448600744132609ULL,
 
-        .magic = 0x141414141414077BULL,
+        .reduce_magic = 0x141414141414077BULL,
 
-        .shift = 45ULL,
+        .reduce_shift = 45ULL,
 
         .twiddle =
         {
@@ -655,107 +460,22 @@ static const ntt_prime_t NTT_PRIMES[4] =
             0X1.0000000000000P+00 /* psi_inv^(0 ) */, 0X1.55BFE0E37D3B0P+48 /* psi_inv^(12) */, 0X1.762DB82E7E900P+47 /* psi_inv^(24) */, 0X1.81BA6DDB5A750P+48 /* psi_inv^(36) */
         },
 
-#if defined(APAC_WIN_X64) || defined(APAC_LINUX_X64) || defined(APAC_MACOS_X64)
+        .p_shifted   = 0xCC00000000008000ULL,
+        .p_recip     = 0x41414141414077AEULL,
+        .p_shift_amt = 15ULL,
 
-        .prime_inv52 = 0x197FFFFFFFFFFULL,
-
-        .mtgmy_r2_ifma = 0x1575F5F5F5FC5ULL,
-
-#elif defined(APAC_WIN_ARM64) || defined(APAC_LINUX_ARM64) || defined(APAC_MACOS_ARM64)
-        
-        .prime_inv64 = 0x000197FFFFFFFFFFULL,
-
-        .mtgmy_r2_sve = 0x10F5FC4288CF2ULL,
-
-#endif
-
-        .cdltu64_cyclic_fwd =
-        {
-            0x0000000000001ULL /* psi^(0 ) */, 0x08E6082748B5CULL /* psi^(1 ) */, 0x0A5E8D6DB88C2ULL /* psi^(2 ) */, 0x1261D70B2CDD9ULL /* psi^(3 ) */,
-            0x0F5106A51D5D4ULL /* psi^(4 ) */, 0x0C9467D1D846CULL /* psi^(5 ) */, 0x10425FD18AE8AULL /* psi^(6 ) */, 0x0BADC46AB7340ULL /* psi^(7 ) */,
-            0x0768A1C735867ULL /* psi^(8 ) */, 0x0D57F89F5D03BULL /* psi^(9 ) */, 0x09E7D97655957ULL /* psi^(10) */, 0x172F268832DD6ULL /* psi^(11) */,
-            0x09961D6EBA276ULL /* psi^(12) */, 0x01CDA61FC92DFULL /* psi^(13) */, 0x016459224A58CULL /* psi^(14) */, 0x110C0E30AAE98ULL /* psi^(15) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0A5E8D6DB88C2ULL /* psi^(2 ) */, 0x0F5106A51D5D4ULL /* psi^(4 ) */, 0x10425FD18AE8AULL /* psi^(6 ) */,
-            0x0768A1C735867ULL /* psi^(8 ) */, 0x09E7D97655957ULL /* psi^(10) */, 0x09961D6EBA276ULL /* psi^(12) */, 0x016459224A58CULL /* psi^(14) */,
-            0x03FEA60682D83ULL /* psi^(16) */, 0x0ADB93B3692C7ULL /* psi^(18) */, 0x0DCE923E8C0B9ULL /* psi^(20) */, 0x08FCB8DAE4C47ULL /* psi^(22) */,
-            0x0CC437B16825AULL /* psi^(24) */, 0x042401F1C82C6ULL /* psi^(26) */, 0x18E536E2D838AULL /* psi^(28) */, 0x027BCCBB433BBULL /* psi^(30) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x1261D70B2CDD9ULL /* psi^(3 ) */, 0x10425FD18AE8AULL /* psi^(6 ) */, 0x0D57F89F5D03BULL /* psi^(9 ) */,
-            0x09961D6EBA276ULL /* psi^(12) */, 0x110C0E30AAE98ULL /* psi^(15) */, 0x0ADB93B3692C7ULL /* psi^(18) */, 0x057E696F355EAULL /* psi^(21) */,
-            0x0CC437B16825AULL /* psi^(24) */, 0x1526501990111ULL /* psi^(27) */, 0x027BCCBB433BBULL /* psi^(30) */, 0x1099F7D8B74A5ULL /* psi^(33) */,
-            0x0A2EF95AE2A2DULL /* psi^(36) */, 0x0DD23B9548CC1ULL /* psi^(39) */, 0x0F982689AA6AAULL /* psi^(42) */, 0x17B259E036D22ULL /* psi^(45) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0F5106A51D5D4ULL /* psi^(4 ) */, 0x0768A1C735867ULL /* psi^(8 ) */, 0x09961D6EBA276ULL /* psi^(12) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0768A1C735867ULL /* psi^(8 ) */, 0x03FEA60682D83ULL /* psi^(16) */, 0x0CC437B16825AULL /* psi^(24) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x09961D6EBA276ULL /* psi^(12) */, 0x0CC437B16825AULL /* psi^(24) */, 0x0A2EF95AE2A2DULL /* psi^(36) */
-        },
-
-        .cdltu64_cyclic_inv =
-        {
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x1635D7ADFC602ULL /* psi_inv^(1 ) */, 0x17043344BCC46ULL /* psi_inv^(2 ) */, 0x0770649D55BDBULL /* psi_inv^(3 ) */,
-            0x009AC91D27C77ULL /* psi_inv^(4 ) */, 0x0459AFE66FEF0ULL /* psi_inv^(5 ) */, 0x155BFE0E37D3BULL /* psi_inv^(6 ) */, 0x1890D93F35316ULL /* psi_inv^(7 ) */,
-            0x0CBBC84E97DA7ULL /* psi_inv^(8 ) */, 0x184C2B4867079ULL /* psi_inv^(9 ) */, 0x108347251B3BAULL /* psi_inv^(10) */, 0x14019690CAA17ULL /* psi_inv^(11) */,
-            0x0BB16DC173F48ULL /* psi_inv^(12) */, 0x083040C1042D4ULL /* psi_inv^(13) */, 0x0EA46C4C96D3AULL /* psi_inv^(14) */, 0x14A498291A0F4ULL /* psi_inv^(15) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x17043344BCC46ULL /* psi_inv^(2 ) */, 0x009AC91D27C77ULL /* psi_inv^(4 ) */, 0x155BFE0E37D3BULL /* psi_inv^(6 ) */,
-            0x0CBBC84E97DA7ULL /* psi_inv^(8 ) */, 0x108347251B3BAULL /* psi_inv^(10) */, 0x0BB16DC173F48ULL /* psi_inv^(12) */, 0x0EA46C4C96D3AULL /* psi_inv^(14) */,
-            0x158159F97D27EULL /* psi_inv^(16) */, 0x181BA6DDB5A75ULL /* psi_inv^(18) */, 0x0FE9E29145D8BULL /* psi_inv^(20) */, 0x0F982689AA6AAULL /* psi_inv^(22) */,
-            0x12175E38CA79AULL /* psi_inv^(24) */, 0x093DA02E75177ULL /* psi_inv^(26) */, 0x0A2EF95AE2A2DULL /* psi_inv^(28) */, 0x0F2172924773FULL /* psi_inv^(30) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0770649D55BDBULL /* psi_inv^(3 ) */, 0x155BFE0E37D3BULL /* psi_inv^(6 ) */, 0x184C2B4867079ULL /* psi_inv^(9 ) */,
-            0x0BB16DC173F48ULL /* psi_inv^(12) */, 0x14A498291A0F4ULL /* psi_inv^(15) */, 0x181BA6DDB5A75ULL /* psi_inv^(18) */, 0x0250D977CD22BULL /* psi_inv^(21) */,
-            0x12175E38CA79AULL /* psi_inv^(24) */, 0x0CEB982E27B95ULL /* psi_inv^(27) */, 0x0F2172924773FULL /* psi_inv^(30) */, 0x034A2852039FFULL /* psi_inv^(33) */,
-            0x18E536E2D838AULL /* psi_inv^(36) */, 0x00EF26C0CACEBULL /* psi_inv^(39) */, 0x08FCB8DAE4C47ULL /* psi_inv^(42) */, 0x114FBF3EFBD2DULL /* psi_inv^(45) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x009AC91D27C77ULL /* psi_inv^(4 ) */, 0x0CBBC84E97DA7ULL /* psi_inv^(8 ) */, 0x0BB16DC173F48ULL /* psi_inv^(12) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0CBBC84E97DA7ULL /* psi_inv^(8 ) */, 0x158159F97D27EULL /* psi_inv^(16) */, 0x12175E38CA79AULL /* psi_inv^(24) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0BB16DC173F48ULL /* psi_inv^(12) */, 0x12175E38CA79AULL /* psi_inv^(24) */, 0x18E536E2D838AULL /* psi_inv^(36) */
-        },
-
-        .cdltu64_negacyclic_fwd =
-        {
-            0x0000000000001ULL /* psi^(0 ) */, 0x195AE353D36C4ULL /* psi^(1 ) */, 0x08E6082748B5CULL /* psi^(2 ) */, 0x092FE6B416463ULL /* psi^(3 ) */,
-            0x0A5E8D6DB88C2ULL /* psi^(4 ) */, 0x0221B2E1AF034ULL /* psi^(5 ) */, 0x1261D70B2CDD9ULL /* psi^(6 ) */, 0x02D959556C11DULL /* psi^(7 ) */,
-            0x0F5106A51D5D4ULL /* psi^(8 ) */, 0x10C2FBFD144BFULL /* psi^(9 ) */, 0x0C9467D1D846CULL /* psi^(10) */, 0x18A155F6481B6ULL /* psi^(11) */,
-            0x10425FD18AE8AULL /* psi^(12) */, 0x06C9DC463F1BCULL /* psi^(13) */, 0x0BADC46AB7340ULL /* psi^(14) */, 0x120F8A8C3B39FULL /* psi^(15) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x08E6082748B5CULL /* psi^(2 ) */, 0x0A5E8D6DB88C2ULL /* psi^(4 ) */, 0x1261D70B2CDD9ULL /* psi^(6 ) */,
-            0x0F5106A51D5D4ULL /* psi^(8 ) */, 0x0C9467D1D846CULL /* psi^(10) */, 0x10425FD18AE8AULL /* psi^(12) */, 0x0BADC46AB7340ULL /* psi^(14) */,
-            0x0768A1C735867ULL /* psi^(16) */, 0x0D57F89F5D03BULL /* psi^(18) */, 0x09E7D97655957ULL /* psi^(20) */, 0x172F268832DD6ULL /* psi^(22) */,
-            0x09961D6EBA276ULL /* psi^(24) */, 0x01CDA61FC92DFULL /* psi^(26) */, 0x016459224A58CULL /* psi^(28) */, 0x110C0E30AAE98ULL /* psi^(30) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x092FE6B416463ULL /* psi^(3 ) */, 0x1261D70B2CDD9ULL /* psi^(6 ) */, 0x10C2FBFD144BFULL /* psi^(9 ) */,
-            0x10425FD18AE8AULL /* psi^(12) */, 0x120F8A8C3B39FULL /* psi^(15) */, 0x0D57F89F5D03BULL /* psi^(18) */, 0x04B47A97836F3ULL /* psi^(21) */,
-            0x09961D6EBA276ULL /* psi^(24) */, 0x195571272620FULL /* psi^(27) */, 0x110C0E30AAE98ULL /* psi^(30) */, 0x12883658635BAULL /* psi^(33) */,
-            0x0ADB93B3692C7ULL /* psi^(36) */, 0x042D2E3BC1835ULL /* psi^(39) */, 0x057E696F355EAULL /* psi^(42) */, 0x03C55D64D1E04ULL /* psi^(45) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0A5E8D6DB88C2ULL /* psi^(4 ) */, 0x0F5106A51D5D4ULL /* psi^(8 ) */, 0x10425FD18AE8AULL /* psi^(12) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0F5106A51D5D4ULL /* psi^(8 ) */, 0x0768A1C735867ULL /* psi^(16) */, 0x09961D6EBA276ULL /* psi^(24) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x10425FD18AE8AULL /* psi^(12) */, 0x09961D6EBA276ULL /* psi^(24) */, 0x0ADB93B3692C7ULL /* psi^(36) */
-        },
-
-        .cdltu64_negacyclic_inv =
-        {
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x034D195026C62ULL /* psi_inv^(1 ) */, 0x1635D7ADFC602ULL /* psi_inv^(2 ) */, 0x1273EF30EC645ULL /* psi_inv^(3 ) */,
-            0x17043344BCC46ULL /* psi_inv^(4 ) */, 0x0A7BFB2B3E22CULL /* psi_inv^(5 ) */, 0x0770649D55BDBULL /* psi_inv^(6 ) */, 0x13C11D945CF8FULL /* psi_inv^(7 ) */,
-            0x009AC91D27C77ULL /* psi_inv^(8 ) */, 0x007913EB1711FULL /* psi_inv^(9 ) */, 0x0459AFE66FEF0ULL /* psi_inv^(10) */, 0x088C5B738A7CDULL /* psi_inv^(11) */,
-            0x155BFE0E37D3BULL /* psi_inv^(12) */, 0x124EB6A0100FDULL /* psi_inv^(13) */, 0x1890D93F35316ULL /* psi_inv^(14) */, 0x122F38552A422ULL /* psi_inv^(15) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x1635D7ADFC602ULL /* psi_inv^(2 ) */, 0x17043344BCC46ULL /* psi_inv^(4 ) */, 0x0770649D55BDBULL /* psi_inv^(6 ) */,
-            0x009AC91D27C77ULL /* psi_inv^(8 ) */, 0x0459AFE66FEF0ULL /* psi_inv^(10) */, 0x155BFE0E37D3BULL /* psi_inv^(12) */, 0x1890D93F35316ULL /* psi_inv^(14) */,
-            0x0CBBC84E97DA7ULL /* psi_inv^(16) */, 0x184C2B4867079ULL /* psi_inv^(18) */, 0x108347251B3BAULL /* psi_inv^(20) */, 0x14019690CAA17ULL /* psi_inv^(22) */,
-            0x0BB16DC173F48ULL /* psi_inv^(24) */, 0x083040C1042D4ULL /* psi_inv^(26) */, 0x0EA46C4C96D3AULL /* psi_inv^(28) */, 0x14A498291A0F4ULL /* psi_inv^(30) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x1273EF30EC645ULL /* psi_inv^(3 ) */, 0x0770649D55BDBULL /* psi_inv^(6 ) */, 0x007913EB1711FULL /* psi_inv^(9 ) */,
-            0x155BFE0E37D3BULL /* psi_inv^(12) */, 0x122F38552A422ULL /* psi_inv^(15) */, 0x184C2B4867079ULL /* psi_inv^(18) */, 0x12732D81CFC6AULL /* psi_inv^(21) */,
-            0x0BB16DC173F48ULL /* psi_inv^(24) */, 0x0B9C760ED8810ULL /* psi_inv^(27) */, 0x14A498291A0F4ULL /* psi_inv^(30) */, 0x070A0C6962EC9ULL /* psi_inv^(33) */,
-            0x181BA6DDB5A75ULL /* psi_inv^(36) */, 0x00D4837B2B664ULL /* psi_inv^(39) */, 0x0250D977CD22BULL /* psi_inv^(42) */, 0x0BCC08299FB43ULL /* psi_inv^(45) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x17043344BCC46ULL /* psi_inv^(4 ) */, 0x009AC91D27C77ULL /* psi_inv^(8 ) */, 0x155BFE0E37D3BULL /* psi_inv^(12) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x009AC91D27C77ULL /* psi_inv^(8 ) */, 0x0CBBC84E97DA7ULL /* psi_inv^(16) */, 0x0BB16DC173F48ULL /* psi_inv^(24) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x155BFE0E37D3BULL /* psi_inv^(12) */, 0x0BB16DC173F48ULL /* psi_inv^(24) */, 0x181BA6DDB5A75ULL /* psi_inv^(36) */
-        }
     },
 
     {
-        /* --------------------------------------------------------------- */
-        /* p = 659706976665601      (0x2580000000001)                      */
-        /* --------------------------------------------------------------- */
+    /* --------------------------------------------------------------- */
+    /* p = 659706976665601      (0x2580000000001)               */
+    /* --------------------------------------------------------------- */
 
         .p = 659706976665601ULL,
 
-        .magic = 0xDA740DA740DA16D9ULL,
+        .reduce_magic = 0xDA740DA740DA16D9ULL,
 
-        .shift = 49ULL,
+        .reduce_shift = 49ULL,
 
         .twiddle =
         {
@@ -880,95 +600,9 @@ static const ntt_prime_t NTT_PRIMES[4] =
             0X1.0000000000000P+00 /* psi_inv^(0 ) */, 0X1.CFA31121BA240P+47 /* psi_inv^(12) */, 0X1.ABE5A59281800P+42 /* psi_inv^(24) */, 0X1.9E176FEFD8240P+46 /* psi_inv^(36) */
         },
 
-#if defined(APAC_WIN_X64) || defined(APAC_LINUX_X64) || defined(APAC_MACOS_X64)
-        
-        .prime_inv52 = 0x257FFFFFFFFFFULL,
-
-        .mtgmy_r2_ifma = 0x0FDF92C5F92F5ULL,
-
-#elif defined(APAC_WIN_ARM64) || defined(APAC_LINUX_ARM64) || defined(APAC_MACOS_ARM64)
-
-        .prime_inv64 = 0x000257FFFFFFFFFFULL,
-
-        .mtgmy_r2_sve = 0x04792F493A357ULL,
-
-#endif
-
-        .cdltu64_cyclic_fwd =
-        {
-            0x0000000000001ULL /* psi^(0 ) */, 0x20FD40FF6E876ULL /* psi^(1 ) */, 0x1D47AE4270ADEULL /* psi^(2 ) */, 0x1EC471E772396ULL /* psi^(3 ) */,
-            0x0471DB3A7526DULL /* psi^(4 ) */, 0x209D23A434FAEULL /* psi^(5 ) */, 0x17D17F386D920ULL /* psi^(6 ) */, 0x1B749201BEA86ULL /* psi^(7 ) */,
-            0x0B4E5361F273BULL /* psi^(8 ) */, 0x16AA879A7FCE1ULL /* psi^(9 ) */, 0x0997170357EF5ULL /* psi^(10) */, 0x1ECBA204663BBULL /* psi^(11) */,
-            0x088ECFD7F90BAULL /* psi^(12) */, 0x0EC9BD1F69CFEULL /* psi^(13) */, 0x1F07A240409F8ULL /* psi^(14) */, 0x0AE055D651245ULL /* psi^(15) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x1D47AE4270ADEULL /* psi^(2 ) */, 0x0471DB3A7526DULL /* psi^(4 ) */, 0x17D17F386D920ULL /* psi^(6 ) */,
-            0x0B4E5361F273BULL /* psi^(8 ) */, 0x0997170357EF5ULL /* psi^(10) */, 0x088ECFD7F90BAULL /* psi^(12) */, 0x1F07A240409F8ULL /* psi^(14) */,
-            0x2515B8BDD610EULL /* psi^(16) */, 0x02365039E7054ULL /* psi^(18) */, 0x251506969B5FBULL /* psi^(20) */, 0x0F363545E63E8ULL /* psi^(22) */,
-            0x08B5120D393F2ULL /* psi^(24) */, 0x1702E776F22EFULL /* psi^(26) */, 0x1C86D3331E228ULL /* psi^(28) */, 0x07766AE92796FULL /* psi^(30) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x1EC471E772396ULL /* psi^(3 ) */, 0x17D17F386D920ULL /* psi^(6 ) */, 0x16AA879A7FCE1ULL /* psi^(9 ) */,
-            0x088ECFD7F90BAULL /* psi^(12) */, 0x0AE055D651245ULL /* psi^(15) */, 0x02365039E7054ULL /* psi^(18) */, 0x056C09D22805EULL /* psi^(21) */,
-            0x08B5120D393F2ULL /* psi^(24) */, 0x214865F868048ULL /* psi^(27) */, 0x07766AE92796FULL /* psi^(30) */, 0x0482BF009178BULL /* psi^(33) */,
-            0x210E24C58AD94ULL /* psi^(36) */, 0x0A0B6DFE4157BULL /* psi^(39) */, 0x1BE8E8FCA810CULL /* psi^(42) */, 0x16B642E096303ULL /* psi^(45) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0471DB3A7526DULL /* psi^(4 ) */, 0x0B4E5361F273BULL /* psi^(8 ) */, 0x088ECFD7F90BAULL /* psi^(12) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0B4E5361F273BULL /* psi^(8 ) */, 0x2515B8BDD610EULL /* psi^(16) */, 0x08B5120D393F2ULL /* psi^(24) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x088ECFD7F90BAULL /* psi^(12) */, 0x08B5120D393F2ULL /* psi^(24) */, 0x210E24C58AD94ULL /* psi^(36) */
-        },
-
-        .cdltu64_cyclic_inv =
-        {
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x1EAB6887EB956ULL /* psi_inv^(1 ) */, 0x1E099516D8692ULL /* psi_inv^(2 ) */, 0x1A17BE1C359FFULL /* psi_inv^(3 ) */,
-            0x08F92CCCE1DD9ULL /* psi_inv^(4 ) */, 0x04379A0797FB9ULL /* psi_inv^(5 ) */, 0x0E7D18890DD12ULL /* psi_inv^(6 ) */, 0x03206E43475FDULL /* psi_inv^(7 ) */,
-            0x1CCAEDF2C6C0FULL /* psi_inv^(8 ) */, 0x0132F997D9DD4ULL /* psi_inv^(9 ) */, 0x1649CABA19C19ULL /* psi_inv^(10) */, 0x2013F62DD7FA3ULL /* psi_inv^(11) */,
-            0x006AF96964A06ULL /* psi_inv^(12) */, 0x156E6FC2F7F33ULL /* psi_inv^(13) */, 0x2349AFC618FADULL /* psi_inv^(14) */, 0x18205F8D679FCULL /* psi_inv^(15) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x1E099516D8692ULL /* psi_inv^(2 ) */, 0x08F92CCCE1DD9ULL /* psi_inv^(4 ) */, 0x0E7D18890DD12ULL /* psi_inv^(6 ) */,
-            0x1CCAEDF2C6C0FULL /* psi_inv^(8 ) */, 0x1649CABA19C19ULL /* psi_inv^(10) */, 0x006AF96964A06ULL /* psi_inv^(12) */, 0x2349AFC618FADULL /* psi_inv^(14) */,
-            0x006A474229EF3ULL /* psi_inv^(16) */, 0x06785DBFBF609ULL /* psi_inv^(18) */, 0x1CF1302806F47ULL /* psi_inv^(20) */, 0x1BE8E8FCA810CULL /* psi_inv^(22) */,
-            0x1A31AC9E0D8C6ULL /* psi_inv^(24) */, 0x0DAE80C7926E1ULL /* psi_inv^(26) */, 0x210E24C58AD94ULL /* psi_inv^(28) */, 0x083851BD8F523ULL /* psi_inv^(30) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x1A17BE1C359FFULL /* psi_inv^(3 ) */, 0x0E7D18890DD12ULL /* psi_inv^(6 ) */, 0x0132F997D9DD4ULL /* psi_inv^(9 ) */,
-            0x006AF96964A06ULL /* psi_inv^(12) */, 0x18205F8D679FCULL /* psi_inv^(15) */, 0x06785DBFBF609ULL /* psi_inv^(18) */, 0x06B45DFB99C46ULL /* psi_inv^(21) */,
-            0x1A31AC9E0D8C6ULL /* psi_inv^(24) */, 0x04E2DC5BCB053ULL /* psi_inv^(27) */, 0x083851BD8F523ULL /* psi_inv^(30) */, 0x06D49778146ABULL /* psi_inv^(33) */,
-            0x1C86D3331E228ULL /* psi_inv^(36) */, 0x225F91BCB8A04ULL /* psi_inv^(39) */, 0x0F363545E63E8ULL /* psi_inv^(42) */, 0x1011903D080CEULL /* psi_inv^(45) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x08F92CCCE1DD9ULL /* psi_inv^(4 ) */, 0x1CCAEDF2C6C0FULL /* psi_inv^(8 ) */, 0x006AF96964A06ULL /* psi_inv^(12) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x1CCAEDF2C6C0FULL /* psi_inv^(8 ) */, 0x006A474229EF3ULL /* psi_inv^(16) */, 0x1A31AC9E0D8C6ULL /* psi_inv^(24) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x006AF96964A06ULL /* psi_inv^(12) */, 0x1A31AC9E0D8C6ULL /* psi_inv^(24) */, 0x1C86D3331E228ULL /* psi_inv^(36) */
-        },
-
-        .cdltu64_negacyclic_fwd =
-        {
-            0x0000000000001ULL /* psi^(0 ) */, 0x1E3C59F3C279BULL /* psi^(1 ) */, 0x20FD40FF6E876ULL /* psi^(2 ) */, 0x21F4D54FA97CDULL /* psi^(3 ) */,
-            0x1D47AE4270ADEULL /* psi^(4 ) */, 0x22D2BD89F7FCBULL /* psi^(5 ) */, 0x1EC471E772396ULL /* psi^(6 ) */, 0x1373D591C5713ULL /* psi^(7 ) */,
-            0x0471DB3A7526DULL /* psi^(8 ) */, 0x1C04D44FA897AULL /* psi^(9 ) */, 0x209D23A434FAEULL /* psi^(10) */, 0x1AD967D984335ULL /* psi^(11) */,
-            0x17D17F386D920ULL /* psi^(12) */, 0x0926A79245349ULL /* psi^(13) */, 0x1B749201BEA86ULL /* psi^(14) */, 0x1A34C369F96CAULL /* psi^(15) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x20FD40FF6E876ULL /* psi^(2 ) */, 0x1D47AE4270ADEULL /* psi^(4 ) */, 0x1EC471E772396ULL /* psi^(6 ) */,
-            0x0471DB3A7526DULL /* psi^(8 ) */, 0x209D23A434FAEULL /* psi^(10) */, 0x17D17F386D920ULL /* psi^(12) */, 0x1B749201BEA86ULL /* psi^(14) */,
-            0x0B4E5361F273BULL /* psi^(16) */, 0x16AA879A7FCE1ULL /* psi^(18) */, 0x0997170357EF5ULL /* psi^(20) */, 0x1ECBA204663BBULL /* psi^(22) */,
-            0x088ECFD7F90BAULL /* psi^(24) */, 0x0EC9BD1F69CFEULL /* psi^(26) */, 0x1F07A240409F8ULL /* psi^(28) */, 0x0AE055D651245ULL /* psi^(30) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x21F4D54FA97CDULL /* psi^(3 ) */, 0x1EC471E772396ULL /* psi^(6 ) */, 0x1C04D44FA897AULL /* psi^(9 ) */,
-            0x17D17F386D920ULL /* psi^(12) */, 0x1A34C369F96CAULL /* psi^(15) */, 0x16AA879A7FCE1ULL /* psi^(18) */, 0x21BFBEA377EB1ULL /* psi^(21) */,
-            0x088ECFD7F90BAULL /* psi^(24) */, 0x00B530085C7AEULL /* psi^(27) */, 0x0AE055D651245ULL /* psi^(30) */, 0x0FF42486FF9B5ULL /* psi^(33) */,
-            0x02365039E7054ULL /* psi^(36) */, 0x12FD2D49058FBULL /* psi^(39) */, 0x056C09D22805EULL /* psi^(42) */, 0x1F275681A2F4DULL /* psi^(45) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x1D47AE4270ADEULL /* psi^(4 ) */, 0x0471DB3A7526DULL /* psi^(8 ) */, 0x17D17F386D920ULL /* psi^(12) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x0471DB3A7526DULL /* psi^(8 ) */, 0x0B4E5361F273BULL /* psi^(16) */, 0x088ECFD7F90BAULL /* psi^(24) */,
-            0x0000000000001ULL /* psi^(0 ) */, 0x17D17F386D920ULL /* psi^(12) */, 0x088ECFD7F90BAULL /* psi^(24) */, 0x02365039E7054ULL /* psi^(36) */
-        },
-
-        .cdltu64_negacyclic_inv =
-        {
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x053A6092F09F6ULL /* psi_inv^(1 ) */, 0x1EAB6887EB956ULL /* psi_inv^(2 ) */, 0x0DD56175BB93DULL /* psi_inv^(3 ) */,
-            0x1E099516D8692ULL /* psi_inv^(4 ) */, 0x131B3554DFD3DULL /* psi_inv^(5 ) */, 0x1A17BE1C359FFULL /* psi_inv^(6 ) */, 0x15F28461617AFULL /* psi_inv^(7 ) */,
-            0x08F92CCCE1DD9ULL /* psi_inv^(8 ) */, 0x182DA03F1AD5DULL /* psi_inv^(9 ) */, 0x04379A0797FB9ULL /* psi_inv^(10) */, 0x20CDE3D6EC8D0ULL /* psi_inv^(11) */,
-            0x0E7D18890DD12ULL /* psi_inv^(12) */, 0x0D2DEEDA4DFD9ULL /* psi_inv^(13) */, 0x03206E43475FDULL /* psi_inv^(14) */, 0x020813A49C654ULL /* psi_inv^(15) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x1EAB6887EB956ULL /* psi_inv^(2 ) */, 0x1E099516D8692ULL /* psi_inv^(4 ) */, 0x1A17BE1C359FFULL /* psi_inv^(6 ) */,
-            0x08F92CCCE1DD9ULL /* psi_inv^(8 ) */, 0x04379A0797FB9ULL /* psi_inv^(10) */, 0x0E7D18890DD12ULL /* psi_inv^(12) */, 0x03206E43475FDULL /* psi_inv^(14) */,
-            0x1CCAEDF2C6C0FULL /* psi_inv^(16) */, 0x0132F997D9DD4ULL /* psi_inv^(18) */, 0x1649CABA19C19ULL /* psi_inv^(20) */, 0x2013F62DD7FA3ULL /* psi_inv^(22) */,
-            0x006AF96964A06ULL /* psi_inv^(24) */, 0x156E6FC2F7F33ULL /* psi_inv^(26) */, 0x2349AFC618FADULL /* psi_inv^(28) */, 0x18205F8D679FCULL /* psi_inv^(30) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0DD56175BB93DULL /* psi_inv^(3 ) */, 0x1A17BE1C359FFULL /* psi_inv^(6 ) */, 0x182DA03F1AD5DULL /* psi_inv^(9 ) */,
-            0x0E7D18890DD12ULL /* psi_inv^(12) */, 0x020813A49C654ULL /* psi_inv^(15) */, 0x0132F997D9DD4ULL /* psi_inv^(18) */, 0x03B3CA482216BULL /* psi_inv^(21) */,
-            0x006AF96964A06ULL /* psi_inv^(24) */, 0x06548F27D69FFULL /* psi_inv^(27) */, 0x18205F8D679FCULL /* psi_inv^(30) */, 0x01DB3792D6398ULL /* psi_inv^(33) */,
-            0x06785DBFBF609ULL /* psi_inv^(36) */, 0x15A5F64C05E76ULL /* psi_inv^(39) */, 0x06B45DFB99C46ULL /* psi_inv^(42) */, 0x19049C40837E1ULL /* psi_inv^(45) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x1E099516D8692ULL /* psi_inv^(4 ) */, 0x08F92CCCE1DD9ULL /* psi_inv^(8 ) */, 0x0E7D18890DD12ULL /* psi_inv^(12) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x08F92CCCE1DD9ULL /* psi_inv^(8 ) */, 0x1CCAEDF2C6C0FULL /* psi_inv^(16) */, 0x006AF96964A06ULL /* psi_inv^(24) */,
-            0x0000000000001ULL /* psi_inv^(0 ) */, 0x0E7D18890DD12ULL /* psi_inv^(12) */, 0x006AF96964A06ULL /* psi_inv^(24) */, 0x06785DBFBF609ULL /* psi_inv^(36) */
-        }
+        .p_shifted   = 0x9600000000004000ULL,
+        .p_recip     = 0xB4E81B4E81B42DB1ULL,
+        .p_shift_amt = 14ULL,
     }
 };
 
@@ -985,8 +619,8 @@ void apn_mod_p50_u64(
     const apn_dig_t* arr1,
     apn_size_t n,
     apn_dig_t prime,
-    apn_dig_t magic,
-    apn_dig_t shift
+    apn_dig_t reduce_magic,
+    apn_dig_t reduce_shift
 );
 
 void apn_mod_p50_f64(
@@ -994,8 +628,8 @@ void apn_mod_p50_f64(
     const apn_dig_t* arr1,
     apn_size_t n,
     apn_dig_t prime,
-    apn_dig_t magic,
-    apn_dig_t shift
+    apn_dig_t reduce_magic,
+    apn_dig_t reduce_shift
 );
 
 #else
