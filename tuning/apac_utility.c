@@ -1,38 +1,57 @@
 #include "apac_utility.h"
 
-#if defined(_WIN32) || defined(_WIN64)
+#if defined(_WIN64) || defined(_WIN32)
     #include <powrprof.h>
     #pragma comment(lib, "powrprof")
 #endif
 
 uint64_t apac_cpu_timer(void)
 {
-#if defined(APAC_WIN_X64)   || \
-    defined(APAC_LINUX_X64) || \
-    defined(APAC_MACOS_X64)
+#if defined(APAC_ARCH_X64)
 
     _mm_lfence();
     uint64_t t = __rdtsc();
     _mm_lfence();
+    
     return t;
 
-#elif defined(APAC_WIN_ARM64)
+#elif defined(APAC_ARCH_ARM64)
 
     uint64_t cnt, frq;
-    __isb(0xF);
-    cnt = _ReadStatusReg(ARM64_CNTVCT_EL0);
-    frq = _ReadStatusReg(ARM64_CNTFRQ_EL0);
-    return (cnt * 1000000000ULL) / frq;
 
-#elif defined(APAC_LINUX_ARM64) || defined(APAC_MACOS_ARM64)
+    #if defined(APAC_COMPILER_MSVC) || defined(APAC_COMPILER_CLANG_CL)
 
-    __isb();
-    uint64_t cnt = __arm_rsr64("cntvct_el0");
-    uint64_t frq = __arm_rsr64("cntfrq_el0");
-    return (cnt * 1000000000ULL) / frq;
+        __isb(0xF);
+        cnt = (uint64_t)_ReadStatusReg(ARM64_CNTVCT_EL0);
+        __isb(0xF);
+
+        frq = (uint64_t)_ReadStatusReg(ARM64_CNTFRQ_EL0);
+
+    #elif defined(APAC_COMPILER_CLANG)
+
+        __isb(0xF);
+        cnt = __arm_rsr64("cntvct_el0");
+        __isb(0xF);
+
+        frq = __arm_rsr64("cntfrq_el0");
+
+    #elif defined(APAC_COMPILER_GCC)
+
+        __asm__ __volatile__("isb" ::: "memory");
+        cnt = __arm_rsr64("cntvct_el0");
+        __asm__ __volatile__("isb" ::: "memory");
+
+        frq = __arm_rsr64("cntfrq_el0");
+
+    #endif
+
+    return (cnt / frq) * 1000000000ULL +
+          ((cnt % frq) * 1000000000ULL) / frq;
 
 #else
-    return 0;
+
+    #error "Unsupported CPU architecture."
+
 #endif
 }
 
@@ -54,7 +73,7 @@ uint64_t apac_cpu_timer(void)
  */
 int apac_pin_thread_to_core(uint32_t core_id)
 {
-#if defined(APAC_WIN_X64) || defined(APAC_WIN_ARM64)
+#if defined(_WIN64) || defined(_WIN32)
 
     WORD num_groups = GetActiveProcessorGroupCount();
 
@@ -88,7 +107,7 @@ int apac_pin_thread_to_core(uint32_t core_id)
 
     return -1;
     
-#elif defined(APAC_LINUX_X64) || defined(APAC_LINUX_ARM64)
+#elif defined(__linux__)
 
     if (core_id > INT_MAX)
         return -1;
@@ -166,7 +185,8 @@ int apac_pin_thread_to_core(uint32_t core_id)
 #endif
 }
 
-#if defined(APAC_WIN_X64) || defined(APAC_WIN_ARM64)
+
+#if defined(_WIN64) || defined(_WIN32)
     static GUID* CurrentScheme;
     static DWORD CurrentMode;
 #endif
@@ -176,7 +196,7 @@ int apac_pin_thread_to_core(uint32_t core_id)
  */
 void apac_disable_dfs(void)
 {
-#if defined(APAC_WIN_X64) || defined(APAC_WIN_ARM64)
+#if defined(_WIN64) || defined(_WIN32)
 
     PowerGetActiveScheme(NULL, &CurrentScheme);
     PowerReadACValueIndex(NULL, CurrentScheme, &GUID_PROCESSOR_SETTINGS_SUBGROUP, &GUID_PROCESSOR_PERF_BOOST_MODE, &CurrentMode);
@@ -216,7 +236,7 @@ void apac_disable_dfs(void)
  */
 void apac_restore_dfs(void)
 {
-#if defined(APAC_WIN_X64) || defined(APAC_WIN_ARM64)
+#if defined(_WIN64) || defined(_WIN32)
 
     PowerWriteACValueIndex(NULL, CurrentScheme, &GUID_PROCESSOR_SETTINGS_SUBGROUP, &GUID_PROCESSOR_PERF_BOOST_MODE, CurrentMode);
     PowerWriteACValueIndex(NULL, CurrentScheme, &GUID_PROCESSOR_SETTINGS_SUBGROUP, &GUID_PROCESSOR_PERF_BOOST_MODE, PROCESSOR_PERF_BOOST_MODE_ENABLED);

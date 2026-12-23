@@ -40,7 +40,7 @@ void apn_ntt_mul(
     const apn_dig_t* op2,
     apn_size_t size1,
     apn_size_t size2,
-    apn_dig_t* temp
+    void* temp
 );
 
 #endif

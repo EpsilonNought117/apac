@@ -1,7 +1,5 @@
 #include "../../header/apac_internal.h"
 
-#if defined(APAC_64BIT_PLATFORM)
-
 APAC_THRD_LOCAL apn_dig_t prng_state[4] = { 0 };
 APAC_THRD_LOCAL bool state_init = false;
 
@@ -14,7 +12,7 @@ static inline uint64_t random_sfc64(void)
 	prng_state[2] = prng_state[3] + (prng_state[3] << 3);
     
     apn_dig_t temp = prng_state[3];
-    ROTL(temp, 24);
+    ROTL(&temp, 24);
 	
     prng_state[3] = temp + out;
     return out;
@@ -32,17 +30,11 @@ static inline void seed_random_sfc64(apn_dig_t seed)
 	state_init = true;
 }
 
-#endif
-
 void apn_seed_prng(
 	apn_dig_t seed_val
 )
 {
-#if defined(APAC_64BIT_PLATFORM)
-
 	seed_random_sfc64(seed_val);
-
-#endif
 }
 
 void apn_set_random(
@@ -53,14 +45,10 @@ void apn_set_random(
     APAC_ASSERT(op1 != NULL);
     APAC_ASSERT(size != 0);
 
-#if defined(APAC_64BIT_PLATFORM)
-
-    if (state_init != true) { seed_random_sfc64(0xC0FFEE117); }
+	if (state_init != true) { seed_random_sfc64(0xC0FFEE117); }
 
 	for (apn_size_t i = 0; i < size; i++)
 	{
 		op1[i] = random_sfc64();
 	}
-
-#endif
 }

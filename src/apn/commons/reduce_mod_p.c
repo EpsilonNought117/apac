@@ -1,5 +1,28 @@
 #include "../headers/ntt_primes.h"
 
+/*
+    Reduce a 64-bit unsigned integer modulo a 50-bit prime.
+*/
+static inline apn_dig_t mod_p50(
+    apn_dig_t x,
+    apn_dig_t prime,
+    apn_dig_t magic,
+    apn_dig_t shift
+)
+{
+    apn_dig_t low, high;
+
+    MUL(x, magic, &low, &high);
+
+    const apn_dig_t q = high >> shift;
+
+    apn_dig_t r = x - q * prime;
+    r = (r >= prime) ? r - prime : r;
+
+    return r;
+}
+
+
 void apn_mod_p50_u64(
     apn_dig_t* arr2,
     const apn_dig_t* arr1,
@@ -12,25 +35,10 @@ void apn_mod_p50_u64(
 APAC_UNROLL(4)
     for (apn_size_t i = 0; i < n; i++)
     {
-        const apn_dig_t x = arr1[i];
-
-#if defined(APAC_WIN_X64) || defined(APAC_WIN_ARM64)
-
-        const apn_dig_t q = __umulh(x, magic) >> shift;
-
-#elif defined(APAC_LINUX_X64) || defined(APAC_LINUX_ARM64)  || \
-      defined(APAC_MACOS_X64) || defined(APAC_MACOX_ARM64)
-
-        apn_dig_t q = ((__uint128_t)x * magic) >> 64;
-        q >>= shift;
-
-#endif
-
-        apn_dig_t r = x - q * prime;
-        r = (r >= prime) ? r - prime : r;
-        arr2[i] = r;
+        arr2[i] = mod_p50(arr1[i], prime, magic, shift);
     }
 }
+
 
 void apn_mod_p50_f64(
     double* arr2,
@@ -44,22 +52,6 @@ void apn_mod_p50_f64(
 APAC_UNROLL(4)
     for (apn_size_t i = 0; i < n; i++)
     {
-        const apn_dig_t x = arr1[i];
-
-#if defined(APAC_WIN_X64) || defined(APAC_WIN_ARM64)
-
-        const apn_dig_t q = __umulh(x, magic) >> shift;
-
-#elif defined(APAC_LINUX_X64) || defined(APAC_LINUX_ARM64)  || \
-      defined(APAC_MACOS_X64) || defined(APAC_MACOX_ARM64)
-
-        apn_dig_t q = ((__uint128_t)x * magic) >> 64;
-        q >>= shift;
-
-#endif
-
-        apn_dig_t r = x - q * prime;
-        r = (r >= prime) ? r - prime : r;
-        arr2[i] = (double)r;
+        arr2[i] = (double)mod_p50(arr1[i], prime, magic, shift);
     }
 }

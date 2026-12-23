@@ -33,7 +33,7 @@ apn_div_one(
 
     if (!(divisor & APN_DIG_HIGH_BIT))
     {
-        CLZ(divisor, shift_val);
+        CLZ(divisor, &shift_val);
         APAC_ASSERT(shift_val != APN_DIG_BITS);
 
         divisor <<= shift_val;

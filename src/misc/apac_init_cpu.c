@@ -113,43 +113,41 @@ apac_cpu_params curr_cpu =
     .dnc_div_threshold       = (apn_size_t)35
 };
 
-#if defined(APAC_WIN_X64)
-
-    #define CPUID(cpuInfo, leaf)	\
-        	__cpuid(cpuInfo, leaf)
-
-    #define CPUIDEX(cpuInfo, leaf, subleaf)		\
-        	__cpuidex(cpuInfo, leaf, subleaf)
-
-#elif defined(APAC_LINUX_X64) || defined(APAC_MACOS_X64)
-
-    #define CPUID(cpuInfo, leaf) 	\
-			__cpuid(leaf,           \
-					(cpuInfo)[0],   \
-					(cpuInfo)[1],   \
-					(cpuInfo)[2],   \
-					(cpuInfo)[3]	\
-			)
-
-    #define CPUIDEX(cpuInfo, leaf, subleaf) \
-			__cpuid_count(leaf, subleaf,    \
-						(cpuInfo)[0],       \
-						(cpuInfo)[1],       \
-						(cpuInfo)[2],      	\
-						(cpuInfo)[3]		\
-			)
-
-#endif
-
-#if defined(APAC_WIN_X64) || defined(APAC_LINUX_X64) || defined(APAC_MACOS_X64)
+#if defined(APAC_ARCH_X64)
 
 #include "../apn/x64/x64_hidden_funcs.h"
 
-extern void zen4_set_params(void);
+static inline void CPUIDEX(
+    int cpuInfo[4],
+    int leaf,
+    int subleaf
+)
+{
+#if defined(APAC_COMPILER_MSVC) || defined(APAC_COMPILER_CLANG_CL)
 
-#include <stdio.h>
-#include <stdint.h>
-#include <stdbool.h>
+    __cpuidex(cpuInfo, leaf, subleaf);
+
+#elif defined(APAC_COMPILER_GCC) || defined(APAC_COMPILER_CLANG)
+
+    __cpuid_count(
+        leaf,
+        subleaf,
+        cpuInfo[0],
+        cpuInfo[1],
+        cpuInfo[2],
+        cpuInfo[3]
+    );
+
+#endif
+}
+
+static inline void CPUID(
+    int cpuInfo[4],
+    int leaf
+)
+{
+    CPUIDEX(cpuInfo, leaf, 0);
+}
 
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("xsave")))
@@ -417,5 +415,7 @@ void apac_init_cpu(bool print_info)
         apn_is_zero_ptr = is_zero_avx512f;
     }
 }
+
+#elif defined(APAC_ARCH_ARM64)
 
 #endif

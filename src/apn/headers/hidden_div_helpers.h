@@ -6,23 +6,52 @@
 /**
  * Algorithm 2: RECIPROCAL_WORD
  *
- * Compute the reciprocal floor((2^128 - 1) / d) - 2^64
- * for 64-bit machines.
+ * Compute the exact single-word reciprocal of a normalized
+ * single-word divisor using Newton-Raphson iterations.
+ *
+ * Word base:
+ *   beta = 2^64
+ *
+ * Preconditions:
+ *   beta / 2 <= d < beta
+ *
+ * Reciprocal:
+ *   v = floor((beta^2 - 1) / d) - beta
+ *
+ * Algorithm correspondence:
+ *   Line  1 : Extract the least significant bit of d.
+ *   Line  2 : Extract the upper 9 bits of d.
+ *   Line  3 : Construct the rounded-up 40-bit approximation.
+ *   Line  4 : Construct the ceiling of d / 2.
+ *   Line  5 : Obtain the initial reciprocal from the lookup table.
+ *   Line  6 : Perform the first Newton-Raphson refinement.
+ *   Line  7 : Perform the second Newton-Raphson refinement.
+ *   Line  8 : Compute the residual for the final refinement.
+ *   Line  9 : Construct the full-word reciprocal approximation.
+ *   Line 10 : Apply the final exactness correction.
+ *   Line 11 : Return the reciprocal.
+ *
+ * Implementation notes:
+ *   - The initial reciprocal approximation uses a 256-entry LUT.
+ *   - The implicit leading bit of v3 and v4 is not stored.
+ *   - The term 2^96 in line 8 vanishes under word-size modular arithmetic.
+ *   - Arithmetic modulo beta is implicit through unsigned wraparound.
  *
  * Reference:
  *   Niels Moeller, Torbjorn Granlund
  *   "Improved Division by Invariant Integers"
+ *   Algorithm 2, page 3.
+ *
+ *   https://gmplib.org/~tege/division-paper.pdf
  */
-static inline apn_dig_t apn_recip_word_2by1(
+static apn_dig_t apn_recip_word_2by1(
     apn_dig_t d
 )
 {
-    /* Preconditions from the paper */
+    /* Preconditions from the paper. */
     APAC_ASSERT(d & APN_DIG_HIGH_BIT);
 
-#if defined(APAC_64BIT_PLATFORM)
-
-    /* LUT for ((2^19) - 3*(2^8)) / d9 */
+    /* Line 5: LUT for floor((2^19 - 3 * 2^8) / d9). */
     static const uint16_t D9_LUT[256] =
     {
         2045, 2037, 2029, 2021, 2013, 2005, 1998, 1990,
@@ -59,125 +88,165 @@ static inline apn_dig_t apn_recip_word_2by1(
         1038, 1036, 1034, 1032, 1030, 1028, 1026, 1024
     };
 
-    apn_dig_t d0 = d & 1;
-    apn_dig_t d9 = d >> 55;
-    apn_dig_t d40 = (d >> 24) + 1;
-    apn_dig_t d63 = (d + 1) >> 1;
+    /* Lines 1-4: Construct the required divisor approximations. */
+    apn_dig_t d0  = d & 1;           /* Line 1 */
+    apn_dig_t d9  = d >> 55;         /* Line 2 */
+    apn_dig_t d40 = (d >> 24) + 1;   /* Line 3 */
+    apn_dig_t d63 = (d >> 1) + d0;   /* Line 4 */
 
+    /* Line 5: Obtain the initial reciprocal approximation. */
     apn_dig_t v0 = (apn_dig_t)D9_LUT[d9 - 256];
+
+    /* Line 6: First Newton-Raphson refinement. */
     apn_dig_t v1 = (v0 << 11) - ((v0 * v0 * d40) >> 40) - 1;
+
+    /* Line 7: Second Newton-Raphson refinement. */
     apn_dig_t v2 = (v1 << 13) + ((v1 * ((1ULL << 60) - v1 * d40)) >> 47);
+
+    /* Line 8: Compute the residual for the final refinement. */
     apn_dig_t e = (v2 >> 1) * d0 - v2 * d63;
 
-#if defined(APAC_WIN_X64)
+    /* Line 9: Construct the full-word reciprocal approximation. */
+    apn_dig_t h1 = 0, l1 = 0;
+    MUL(e, v2, &l1, &h1);
+    apn_dig_t v3 = (h1 >> 1) + (v2 << 31);
 
-        uint64_t high64 = __umulh(e, v2);
-        apn_dig_t v3 = (high64 >> 1) + (v2 << 31);
-        uint64_t low64 = _umul128(v3, d, &high64);
+    /* Line 10: Apply the final reciprocal correction. */
+    apn_dig_t l2 = 0, h2 = 0;
+    MUL(v3, d, &l2, &h2);
 
-#elif defined(APAC_WIN_ARM64)
+    apn_dig_t c  = (l2 + d) < l2;
+    apn_dig_t v4 = v3 - (h2 + d + c);
 
-        uint64_t high64 = __umulh(e, v2);
-        apn_dig_t v3 = (high64 >> 1) + (v2 << 31);
-
-        uint64_t low64 = v3 * d;
-        high64 = __umulh(v3, d);
-
-#elif defined(APAC_LINUX_X64) || defined(APAC_LINUX_ARM64)  || \
-      defined(APAC_MACOS_X64) || defined(APAC_MACOS_ARM64)
-
-        apn_dig_t v3 = (v2 << 31) + (((__uint128_t)e * v2) >> 65);
-        __uint128_t prod = (__uint128_t)v3 * d;
-        
-        uint64_t low64 = (uint64_t)prod;
-        uint64_t high64 = (uint64_t)(prod >> 64);
-
-#endif
-
-    uint8_t carry = (low64 + d) < low64;
-    apn_dig_t v4 = v3 - (high64 + d + carry);
-
+    /* Line 11: Return the exact reciprocal. */
     return v4;
-
-#endif
 }
 
 /**
- * Algorithm: RECIPROCAL_WORD_3BY2
+ * Algorithm 6: RECIPROCAL_WORD_3BY2
  *
- * Compute a single-word reciprocal for a 2-word divisor.
+ * Compute the exact single-word reciprocal of a normalized
+ * two-word divisor by adjusting the reciprocal of its upper word.
+ *
+ * Word base:
+ *   beta = 2^64
+ *
+ * Preconditions:
+ *   beta / 2 <= d1 < beta
+ *   0 <= d0 < beta
+ *
+ * Reciprocal:
+ *   v = floor((beta^3 - 1) / <d1, d0>) - beta
+ *
+ * Algorithm correspondence:
+ *   Line  1     : Compute the initial reciprocal using d1.
+ *   Line  2     : Compute the lower word of v * d1.
+ *   Line  3     : Incorporate the lower divisor word d0.
+ *   Lines 4-9   : Apply the first reciprocal correction.
+ *   Line  10    : Compute the full product v * d0.
+ *   Line  11    : Incorporate the upper word of that product.
+ *   Lines 12-15 : Apply the second reciprocal correction.
+ *   Line  16    : Return the reciprocal.
+ *
+ * Implementation notes:
+ *   - The initial reciprocal is computed by Algorithm 2.
+ *   - Both correction stages are expressed using conditional arithmetic.
+ *   - Carry-out is detected by comparing the wrapped sum against
+ *     one of its original operands.
+ *   - Arithmetic modulo beta is implicit through unsigned wraparound.
  *
  * Reference:
  *   Niels Moeller, Torbjorn Granlund
  *   "Improved Division by Invariant Integers"
+ *   Algorithm 6, page 6.
+ *
+ *   https://gmplib.org/~tege/division-paper.pdf
  */
-static inline apn_dig_t apn_recip_word_3by2(
+static apn_dig_t apn_recip_word_3by2(
     apn_dig_t d1,
     apn_dig_t d0
 )
 {
-    /* Step 1: v = RECIPROCAL_WORD(d1) */
+    /* Line 1: Compute the reciprocal of the upper divisor word. */
     apn_dig_t v = apn_recip_word_2by1(d1);
 
-    apn_dig_t p;
+    /* Line 2: Compute the lower word of v * d1. */
+    apn_dig_t p = v * d1;
 
-    /* Step 2-3: p = (d1 * v + d0) mod 2^64 */
-    p = v * d1;
+    /* Line 3: Incorporate the lower divisor word. */
     p += d0;
 
-    /* Step 4-9 */
+    /* Lines 4-9: First reciprocal correction. */
     {
-        apn_dig_t c = (p < d0);
-        apn_dig_t d = c & (p >= d1);
+        apn_dig_t c1 = (p < d0);
+        apn_dig_t c2 = c1 & (p >= d1);
 
-        v -= c + d;
-        p -= d1 * (c + d);
+        v -= c1 + c2;
+        p -= d1 * (c1 + c2);
     }
 
-    uint64_t t0, t1;
+    /* Line 10: Compute the full product <t1, t0> = v * d0. */
+    apn_dig_t t0 = 0, t1 = 0;
+    MUL(v, d0, &t0, &t1);
 
-#if defined(APAC_WIN_X64)
-
-    t0 = _umul128(v, d0, &t1);
-
-#elif defined(APAC_WIN_ARM64)
-
-    t0 = v * d0;
-    t1 = __umulh(v, d0);
-
-#elif defined(APAC_LINUX_X64) || defined(APAC_LINUX_ARM64)  || \
-      defined(APAC_MACOS_X64) || defined(APAC_MACOS_ARM64)
-
-    __uint128_t prod = (__uint128_t)v * d0;
-    t0 = (uint64_t)prod;
-    t1 = (uint64_t)(prod >> 64);
-
-#endif
-
-    /* Step 11 */
+    /* Line 11: Incorporate the upper word of the product. */
     p += t1;
 
-    /* Step 12-15 */
+    /* Lines 12-15: Second reciprocal correction. */
     {
-        apn_dig_t c = (p < t1);
-        apn_dig_t d = c & ((p > d1) | ((p == d1) & (t0 >= d0)));
+        apn_dig_t c1 = (p < t1);
+        apn_dig_t c2 = c1 & ((p > d1) | ((p == d1) & (t0 >= d0)));
 
-        v -= c + d;
+        v -= c1 + c2;
     }
 
-    /* Step 16 */
+    /* Line 16: Return the exact reciprocal. */
     return v;
 }
 
 /**
- * Algorithm 4: UDIV2BY1
+ * Algorithm 4: DIV2BY1
  *
- * Divide a 2-word numerator by a 1-word denominator using a precomputed
- * single-word reciprocal.
+ * Divide a two-word numerator by a normalized single-word
+ * divisor using a precomputed single-word reciprocal.
+ *
+ * Word base:
+ *   beta = 2^64
+ *
+ * Preconditions:
+ *   beta / 2 <= d < beta
+ *   0 <= u1 < d
+ *   0 <= u0 < beta
+ *
+ * Reciprocal:
+ *   v = floor((beta^2 - 1) / d) - beta
+ *
+ * Result:
+ *   q = floor(<u1, u0> / d)
+ *   r = <u1, u0> - q * d
+ *
+ * Algorithm correspondence:
+ *   Line  1    : Compute the full product v * u1.
+ *   Line  2    : Add the two-word numerator to the product.
+ *   Line  3    : Increment the quotient candidate.
+ *   Line  4    : Compute the candidate remainder modulo beta.
+ *   Lines 5-7  : Apply the first quotient and remainder correction.
+ *   Lines 8-10 : Apply the second quotient and remainder correction.
+ *   Line  11   : Return the exact quotient and remainder.
+ *
+ * Implementation notes:
+ *   - The reciprocal is precomputed by Algorithm 2.
+ *   - Both correction stages are expressed using conditional arithmetic.
+ *   - Arithmetic modulo beta is implicit through unsigned wraparound.
+ *   - The quotient is returned directly and the remainder is written
+ *     through the output pointer r.
  *
  * Reference:
  *   Niels Moeller, Torbjorn Granlund
  *   "Improved Division by Invariant Integers"
+ *   Algorithm 4, page 4.
+ *
+ *   https://gmplib.org/~tege/division-paper.pdf
  */
 static inline apn_dig_t apn_udiv_2by1(
     apn_dig_t u1,
@@ -187,96 +256,95 @@ static inline apn_dig_t apn_udiv_2by1(
     apn_dig_t* r
 )
 {
-    /* Preconditions from the paper */
+    /* Preconditions from the paper. */
     APAC_ASSERT(u1 < d);
     APAC_ASSERT(d & APN_DIG_HIGH_BIT);
 
-#if defined(APAC_WIN_X64)
+    /* Line 1: Compute the full product <q1, q0> = v * u1. */
+    apn_dig_t q0 = 0, q1 = 0;
+    MUL(v, u1, &q0, &q1);
 
-    uint64_t q0, q1;
+    /* Line 2: Add the two-word numerator to the product. */
+    apn_dig_t c = 0;
+    ADC(0ULL, q0, u0, &q0, &c);
+    ADC(c, q1, u1, &q1, &c);
 
-    /* Step 1: <q1,q0> = v * u1 */
-    q0 = _umul128(v, u1, &q1);
-
-    /* Step 2: <q1,q0> += <u1,u0> */
-    uint8_t c = _addcarry_u64(0, q0, u0, &q0);
-    c = _addcarry_u64(c, q1, u1, &q1);
-
-#elif defined(APAC_WIN_ARM64)
-
-    uint64_t q0, q1;
-
-    /* Step 1: <q1,q0> = v * u1 */
-    q0 = v * u1;
-    q1 = __umulh(v, u1);
-
-    /* Step 2: <q1,q0> += <u1,u0> */
-
-    uint64_t old_q0 = q0;
-    q0 += u0;
-
-    uint64_t carry = (q0 < old_q0);
-
-    q1 += u1;
-    q1 += carry;
-
-#elif defined(APAC_LINUX_X64) || defined(APAC_LINUX_ARM64)  || \
-      defined(APAC_MACOS_X64) || defined(APAC_MACOS_ARM64)
-
-    __uint128_t q;
-
-    /* Step 1 */
-    q = (__uint128_t)v * u1;
-
-    /* Step 2 */
-    q += ((__uint128_t)u1 << APN_DIG_BITS) | u0;
-
-    uint64_t q1 = (apn_dig_t)(q >> APN_DIG_BITS);
-    uint64_t q0 = (apn_dig_t)q;
-
-#endif
-
-    /* Step 3 */
+    /* Line 3: Increment the quotient candidate. */
     q1++;
 
-    /* Step 4 */
-    *r = u0 - q1 * d;
+    /* Line 4: Compute the candidate remainder modulo beta. */
+    apn_dig_t rem = u0 - q1 * d;
 
-    /* Step 5-7: first correction */
+    /* Lines 5-7: First quotient and remainder correction. */
     {
-        apn_dig_t m = (*r > q0);
-        q1 -= m;
-        *r += m ? d : 0;
+        apn_dig_t m = (rem > q0);
+
+        q1  -= m;
+        rem += m ? d : 0;
     }
 
-    /* Step 8-10: second correction */
+    /* Lines 8-10: Second quotient and remainder correction. */
     {
-        apn_dig_t m = (*r >= d);
-        q1 += m;
-        *r -= m ? d : 0;
+        apn_dig_t m = (rem >= d);
+
+        q1  += m;
+        rem -= m ? d : 0;
     }
 
+    /* Line 11: Return the exact quotient and remainder. */
+    *r = rem;
     return q1;
 }
-
 
 /**
  * Algorithm: DIVAPPR2
  *
- * Compute an approximate single-word quotient for schoolbook multiword
- * division using a precomputed reciprocal of a 2-word divisor.
+ * Compute an approximate single-word quotient for schoolbook
+ * multiword division using a precomputed reciprocal of a
+ * normalized two-word divisor.
+ *
+ * Word base:
+ *   beta = 2^64
  *
  * Preconditions:
- *   d1 >= beta / 2
+ *   beta / 2 <= d1 < beta
  *   <u1, u0> <= <d1, d0>
  *
  * Reciprocal:
  *   v = floor((beta^3 - 1) / <d1, d0>) - beta
  *
+ * Result:
+ *   q approximately equals <u1, u0, 0> / <d1, d0>
+ *
+ * Algorithm correspondence:
+ *   Line  1     : Precomputed reciprocal supplied by the caller.
+ *   Lines 2-3   : Detect saturation at beta - 1.
+ *   Line  4     : Compute the initial two-word quotient estimate.
+ *   Line  5     : Construct the initial quotient candidate.
+ *   Line  6     : Compute the upper word of q * d0.
+ *   Line  7     : Compute the approximate remainder modulo beta.
+ *   Lines 8-10  : Apply the first quotient and remainder adjustment.
+ *   Lines 11-12 : Apply the second quotient adjustment.
+ *   Line  13    : Return the approximate quotient.
+ *
+ * Implementation notes:
+ *   - The reciprocal is precomputed by RECIPROCAL_WORD_3BY2.
+ *   - The saturation condition is evaluated upfront, but the
+ *     saturated quotient is selected at the end.
+ *   - Both adjustment stages are expressed using conditional arithmetic.
+ *   - Arithmetic modulo beta is implicit through unsigned wraparound.
+ *   - Line 5 uses q = q1 + 1, as required by the correctness
+ *     proof, correcting an apparent typo in the pseudocode.
+ *   - The returned quotient is approximate and may require a
+ *     subsequent correction during schoolbook division.
+ *
  * Reference:
  *   Niels Moller
  *   "Quotient approximation for schoolbook division"
  *   August 21, 2026
+ *   Section 4, page 4, Algorithm DIVAPPR2.
+ *
+ *   https://www.lysator.liu.se/~nisse/misc/schoolbook-divappr.pdf
  */
 static inline apn_dig_t apn_udiv_2by2_appr(
     apn_dig_t u1,
@@ -286,82 +354,47 @@ static inline apn_dig_t apn_udiv_2by2_appr(
     apn_dig_t v
 )
 {
+    /* Preconditions from the paper. */
     APAC_ASSERT(d1 & APN_DIG_HIGH_BIT);
     APAC_ASSERT((u1 < d1) || (u1 == d1 && u0 <= d0));
 
-    /* Check for saturated quotient estimate */
+    /* Lines 2-3: Check for a saturated quotient estimate. */
     apn_dig_t lo = d0 - d1;
-    apn_dig_t b = (d0 < d1);
+    apn_dig_t b  = (d0 < d1);
     apn_dig_t hi = d1 - b;
 
     apn_dig_t saturated = (u1 > hi) | ((u1 == hi) && (u0 >= lo));
 
-    apn_dig_t q0, q1, q, p1;
+    /* Line 4: Compute <q1, q0> = v * u1 + <u1, u0>. */
+    apn_dig_t q0 = 0, q1 = 0;
+    apn_dig_t c = 0;
 
-#if defined(APAC_WIN_X64)
+    MUL(v, u1, &q0, &q1);
+    ADC(0ULL, q0, u0, &q0, &c);
+    ADC(c, q1, u1, &q1, &c);
 
-    /* Calculate <q1, q0> = v*u1 + <u1, u0> */
-    q0 = _umul128(v, u1, &q1);
+    /* Line 5: Construct the initial quotient candidate. */
+    apn_dig_t q = q1 + 1;
 
-    uint8_t carry = _addcarry_u64(0, q0, u0, &q0);
-    _addcarry_u64(carry, q1, u1, &q1);
+    /* Line 6: Compute the upper word of q * d0. */
+    apn_dig_t p0 = 0, p1 = 0;
+    MUL(q, d0, &p0, &p1);
 
-    /* Calculate q = q1 + 1 */
-    q = q1 + 1;
-
-    /* Calculate p1 = floor(q*d0 / beta) */
-    _umul128(q, d0, &p1);
-
-#elif defined(APAC_WIN_ARM64)
-
-    /* Calculate <q1, q0> = v*u1 + <u1, u0> */
-    q0 = v * u1;
-    q1 = __umulh(v, u1);
-
-    apn_dig_t old_q0 = q0;
-    q0 += u0;
-
-    apn_dig_t carry = (q0 < old_q0);
-    q1 += u1;
-    q1 += carry;
-
-    /* Calculate q = q1 + 1 */
-    q = q1 + 1;
-
-    /* Calculate p1 = floor(q*d0 / beta) */
-    p1 = __umulh(q, d0);
-
-#elif defined(APAC_LINUX_X64) || defined(APAC_LINUX_ARM64) || \
-      defined(APAC_MACOS_X64) || defined(APAC_MACOS_ARM64)
-
-    /* Calculate <q1, q0> = v*u1 + <u1, u0> */
-    __uint128_t prod = (__uint128_t)v * u1;
-    prod += ((__uint128_t)u1 << APN_DIG_BITS) | u0;
-
-    q0 = (apn_dig_t)prod;
-    q1 = (apn_dig_t)(prod >> APN_DIG_BITS);
-
-    /* Calculate q = q1 + 1 */
-    q = q1 + 1;
-
-    /* Calculate p1 = floor(q*d0 / beta) */
-    p1 = (apn_dig_t)(((__uint128_t)q * d0) >> APN_DIG_BITS);
-
-#endif
-
-    /* Calculate r = (u0 - q*d1 - p1 - 1) mod beta */
+    /* Line 7: Compute the approximate remainder modulo beta. */
     apn_dig_t r = u0 - q * d1 - p1 - 1;
 
-    /* First quotient adjustment */
+    /* Lines 8-10: First quotient and remainder adjustment. */
     apn_dig_t c1 = (r >= q0);
-    q -= c1;
-    r += c1 ? (d1 + 1) : 0;
 
-    /* Second quotient adjustment */
+    q -= c1;
+    r += c1 ? (d1 + 1) : 0U;
+
+    /* Lines 11-12: Second quotient adjustment. */
     apn_dig_t c2 = (r >= (d1 - 1));
+
     q += c2;
 
-    /* Select saturated quotient when required */
+    /* Lines 3 and 13: Select the saturated or computed quotient. */
     return saturated ? APN_DIG_MAX : q;
 }
 

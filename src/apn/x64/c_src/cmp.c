@@ -85,8 +85,8 @@ int cmp_avx2(
 			x0 <<= 48;
 			x0 = ~x0;
 
-			uint32_t num_lz = 0;
-			CLZ(x0, num_lz);
+			apn_dig_t num_lz = 0;
+			CLZ(x0, &num_lz);
 			APAC_ASSERT((num_lz < 16) && (num_lz >= 0));
 
 			return (op1[size - num_lz - 1] > op2[size - num_lz - 1] ? 1 : -1);
@@ -175,8 +175,8 @@ int cmp_sse2(
 			b0 <<= 56;
 			b0 = ~b0;
 
-			uint32_t num_lz = 0;
-			CLZ(b0, num_lz);
+			apn_dig_t num_lz = 0;
+			CLZ(b0, &num_lz);
 			APAC_ASSERT((num_lz < 8) && (num_lz >= 0));
 
 			return (op1[size - num_lz - 1] > op2[size - num_lz - 1] ? 1 : -1);

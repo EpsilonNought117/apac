@@ -87,7 +87,7 @@ full_division:
 
     if (!(temp_dvsr[size_dvsr - 1] & (APN_DIG_HIGH_BIT)))
     {
-        CLZ(temp_dvsr[size_dvsr - 1], dvsr_shift_val);
+        CLZ(temp_dvsr[size_dvsr - 1], &dvsr_shift_val);
         APAC_ASSERT(dvsr_shift_val != (APN_DIG_BITS));
 
         apn_dig_t out_val = apn_lshift(temp_dvsr, temp_dvsr, size_dvsr, (apn_dig_t)dvsr_shift_val);

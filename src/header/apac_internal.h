@@ -8,7 +8,6 @@
 /* ---------------------------------------------------------------------------------------------- */
 
 #include <stdio.h>
-#include <stdbool.h>
 #include <stdlib.h>
 #include <limits.h>
 #include <memory.h>
@@ -17,127 +16,106 @@
 #include <errno.h>
 
 /* ---------------------------------------------------------------------------------------------- */
-/*                            COMPILER AND PLATFORM SPECIFIC HEADERS                              */
+/*                                  PLATFORM SPECIFIC HEADERS                                     */
 /* ---------------------------------------------------------------------------------------------- */
 
-#if defined(APAC_WIN_X64) || defined(APAC_WIN_ARM64)
+#if defined(_WIN32)
 
-    #define WIN32_LEAN_AND_MEAN
-
-    #include <Windows.h>
-    #include <intrin.h>
-
-    #if defined(APAC_WIN_X64)
-        #include <immintrin.h>
+    #ifndef WIN32_LEAN_AND_MEAN
+        #define WIN32_LEAN_AND_MEAN
     #endif
 
-    /* --- Win32 Threads --- */
+    #include <Windows.h>
 
     #define APAC_USE_WIN32_THREADS    1
-    #define APAC_THRD_LOCAL           __declspec(thread)
 
-    #define CLZ(value, count)                                                                    \
-        do                                                                                       \
-        {                                                                                        \
-            unsigned long idx = 0;                                                               \
-            (count) = _BitScanReverse64(&idx, (value)) ? (apn_dig_t)63 - idx : (apn_dig_t)64;    \
-        } while (0)
-
-    #define CTZ(value, count)                                                                    \
-        do                                                                                       \
-        {                                                                                        \
-            unsigned long idx = 0;                                                               \
-            (count) = _BitScanForward64(&idx, (value)) ? idx : (apn_dig_t)64;                    \
-        } while (0)
-
-    #define ROTL(value, count) do { value = _rotl64((value), (count)); } while (0)
-
-
-#elif defined(APAC_LINUX_X64) || defined(APAC_LINUX_ARM64) || \
-      defined(APAC_MACOS_X64) || defined(APAC_MACOS_ARM64)
+#elif defined(__linux__) || (defined(__APPLE__) && defined(__MACH__))
 
     #include <unistd.h>
     #include <time.h>
     #include <sched.h>
     #include <pthread.h>
 
-    #if defined(APAC_LINUX_X64)
+    #define APAC_USE_PTHREADS         1
 
+#else
+
+    #error "Unsupported operating system."
+
+#endif
+
+
+/* ---------------------------------------------------------------------------------------------- */
+/*                                  COMPILER SPECIFIC HEADERS                                     */
+/* ---------------------------------------------------------------------------------------------- */
+
+#if defined(APAC_COMPILER_MSVC) || defined(APAC_COMPILER_CLANG_CL)
+
+    #include <intrin.h>
+
+    #define APAC_THRD_LOCAL    __declspec(thread)
+
+#elif defined(APAC_COMPILER_GCC) || defined(APAC_COMPILER_CLANG)
+
+    #define APAC_THRD_LOCAL    __thread
+
+#endif
+
+
+/* ---------------------------------------------------------------------------------------------- */
+/*                                ARCHITECTURE SPECIFIC HEADERS                                    */
+/* ---------------------------------------------------------------------------------------------- */
+
+#if defined(APAC_ARCH_X64)
+
+    #include <immintrin.h>
+
+    #if defined(APAC_COMPILER_GCC) || defined(APAC_COMPILER_CLANG)
         #include <cpuid.h>
-        #include <immintrin.h>
-
-    #elif defined(APAC_LINUX_ARM64)
-
     #endif
 
-    /* --- POSIX Threads --- */
+#elif defined(APAC_ARCH_ARM64)
 
-    #define APAC_USE_PTHREADS    1
-    #define APAC_THRD_LOCAL      __thread
-
-    #define CLZ(value, count)                                                                    \
-        do                                                                                       \
-        {                                                                                        \
-            (count) = (value) ? (apn_dig_t)__builtin_clzll((value)) : (apn_dig_t)64;             \
-        } while (0)
-
-    #define CTZ(value, count)                                                                    \
-        do                                                                                       \
-        {                                                                                        \
-            (count) = (value) ? (apn_dig_t)__builtin_ctzll((value)) : (apn_dig_t)64;             \
-        } while (0)
-
-    #define ROTL(value, count)                                                                   \
-        do                                                                                       \
-        {                                                                                        \
-            value = (                                                                            \
-                (((apn_dig_t)(value)) << ((count) & 63)) |                                       \
-                (((apn_dig_t)(value)) >> (64 - ((count) & 63)))                                  \
-            );                                                                                   \
-        } while (0)
+    #include <arm_neon.h>
 
 #endif
 
+
 /* ---------------------------------------------------------------------------------------------- */
-/*                                        MACRO DEFINITIONS                                       */
+/*                                       MACRO DEFINITIONS                                        */
 /* ---------------------------------------------------------------------------------------------- */
 
-#if defined(APAC_WIN_X64)       ||  \
-    defined(APAC_LINUX_X64)     ||  \
-    defined(APAC_MACOS_X64)     ||  \
-    defined(APAC_WIN_ARM64)     ||  \
-    defined(APAC_LINUX_ARM64)   ||  \
-    defined(APAC_MACOS_ARM64)
+#if defined(APAC_ARCH_X64) || defined(APAC_ARCH_ARM64)
 
-	#define APAC_64BIT_PLATFORM	1
+    #define APAC_64BIT_PLATFORM     1
 
-    #define PRI_APN_SIZE        "llu"
+    #define PRI_APN_SIZE            "llu"
 
-    #define APN_SIZE_MAX        (1ULL << 42)
-    #define APN_DIG_MAX         ULLONG_MAX
+    #define APN_SIZE_MAX           (1ULL << 42)
+    #define APN_DIG_MAX            ULLONG_MAX
 
-    #define APN_DIG_BITS        64U
-    #define APN_DIG_HIGH_BIT    (1ULL << 63)
+    #define APN_DIG_BITS           64U
+    #define APN_DIG_HIGH_BIT       (1ULL << 63)
 
 #endif
 
-#define APAC_PRAGMA(x)  _Pragma(#x)
+#define APAC_PRAGMA(x)    _Pragma(#x)
 
-#if defined(__clang__)
+#if defined(APAC_COMPILER_CLANG) || defined(APAC_COMPILER_CLANG_CL)
 
-    #define APAC_UNROLL(x) APAC_PRAGMA(clang loop unroll_count(x))
+    #define APAC_UNROLL(x)    APAC_PRAGMA(clang loop unroll_count(x))
 
-#elif defined(__GNUC__)
+#elif defined(APAC_COMPILER_GCC)
 
-    #define APAC_UNROLL(x) APAC_PRAGMA(GCC unroll x)
+    #define APAC_UNROLL(x)    APAC_PRAGMA(GCC unroll x)
 
-#elif defined(_MSC_VER)
+#elif defined(APAC_COMPILER_MSVC)
 
     #define APAC_UNROLL(x)
 
 #else
-    
-    #error "Unsupported Compiler!"
+
+    #error "Unsupported compiler."
 
 #endif
 
@@ -180,12 +158,7 @@
 
     /* These checks are only useful on platforms with a flat address space per process. */
 
-    #if defined(APAC_WIN_X64)       ||  \
-        defined(APAC_LINUX_X64)     ||  \
-        defined(APAC_MACOS_X64)     ||  \
-        defined(APAC_WIN_ARM64)     ||  \
-        defined(APAC_LINUX_ARM64)   ||  \
-        defined(APAC_MACOS_ARM64)
+    #if defined(APAC_ARCH_X64) || defined(APAC_ARCH_ARM64)
 
         #define APAC_NO_OVERLAP(op1, size1, op2, size2)                             \
                 APAC_ALWAYS_ASSERT(                                                 \
@@ -367,5 +340,193 @@ extern int (*apn_is_zero_ptr)(
     const apn_dig_t*,
     apn_size_t
 );
+
+/*
+    Count leading zero bits in a 64-bit word.
+    Returns 64 if value is zero.
+*/
+static inline void CLZ(
+    apn_dig_t value,
+    apn_dig_t* count
+)
+{
+#if defined(APAC_COMPILER_MSVC) || defined(APAC_COMPILER_CLANG_CL)
+
+    unsigned long idx;
+    *count = _BitScanReverse64(&idx, value) ? (apn_dig_t)(63 - idx) : 64;
+
+#elif defined(APAC_COMPILER_GCC) || defined(APAC_COMPILER_CLANG)
+
+    *count = value ? (apn_dig_t)__builtin_clzll(value) : 64;
+
+#endif
+}
+
+/*
+    Count trailing zero bits in a 64-bit word.
+    Returns 64 if value is zero.
+*/
+static inline void CTZ(
+    apn_dig_t value,
+    apn_dig_t* count
+)
+{
+#if defined(APAC_COMPILER_MSVC) || defined(APAC_COMPILER_CLANG_CL)
+
+    unsigned long idx;
+    *count = _BitScanForward64(&idx, value) ? (apn_dig_t)idx : 64;
+
+#elif defined(APAC_COMPILER_GCC) || defined(APAC_COMPILER_CLANG)
+
+    *count = value ? (apn_dig_t)__builtin_ctzll(value) : 64;
+
+#endif
+}
+
+/*
+    Rotate a 64-bit word left by count bits in place.
+    The rotation count is reduced modulo 64.
+*/
+static inline void ROTL(
+    apn_dig_t* value,
+    int count
+)
+{
+#if defined(APAC_COMPILER_MSVC) || defined(APAC_COMPILER_CLANG_CL)
+
+    *value = _rotl64(*value, count);
+
+#elif defined(APAC_COMPILER_GCC) || defined(APAC_COMPILER_CLANG)
+
+    unsigned int shift = (unsigned int)count & 63U;
+    *value = (*value << shift) | (*value >> ((64U - shift) & 63U));
+
+#endif
+}
+
+/*
+    Unsigned addition with carry.
+
+    result = (op1 + op2 + c_in) mod 2^64
+
+    c_in  : Carry-in bit (0 or 1).
+    c_out : Carry-out bit (0 or 1).
+*/
+static inline void ADC(
+    apn_dig_t c_in,
+    apn_dig_t op1,
+    apn_dig_t op2,
+    apn_dig_t* result,
+    apn_dig_t* c_out
+)
+{
+#if (defined(APAC_COMPILER_MSVC) || defined(APAC_COMPILER_CLANG_CL)) && \
+     defined(APAC_ARCH_X64)
+
+    *c_out = _addcarry_u64((unsigned char)c_in, op1, op2, result);
+
+#elif defined(APAC_COMPILER_CLANG) || defined(APAC_COMPILER_CLANG_CL) || \
+      (defined(APAC_COMPILER_GCC) && (__GNUC__ >= 14))
+
+    unsigned long long carry;
+
+    *result = __builtin_addcll(op1, op2, c_in, &carry);
+    *c_out  = (apn_dig_t)carry;
+
+#else
+
+    apn_dig_t sum = op1 + op2;
+    apn_dig_t c1  = op1 > sum;
+
+    apn_dig_t res = sum + c_in;
+    apn_dig_t c2  = sum > res;
+
+    *result = res;
+    *c_out  = c1 | c2;
+
+#endif
+}
+
+/*
+    Unsigned subtraction with borrow.
+
+    result = (op1 - op2 - b_in) mod 2^64
+
+    b_in  : Borrow-in bit (0 or 1).
+    b_out : Borrow-out bit (0 or 1).
+*/
+static inline void SBB(
+    apn_dig_t b_in,
+    apn_dig_t op1,
+    apn_dig_t op2,
+    apn_dig_t* result,
+    apn_dig_t* b_out
+)
+{
+#if (defined(APAC_COMPILER_MSVC) || defined(APAC_COMPILER_CLANG_CL)) && \
+     defined(APAC_ARCH_X64)
+
+    *b_out = _subborrow_u64((unsigned char)b_in, op1, op2, result);
+
+#elif defined(APAC_COMPILER_CLANG) || \
+      defined(APAC_COMPILER_CLANG_CL) || \
+      (defined(APAC_COMPILER_GCC) && (__GNUC__ >= 14))
+
+    unsigned long long borrow;
+
+    *result = __builtin_subcll(op1, op2, b_in, &borrow);
+    *b_out  = (apn_dig_t)borrow;
+
+#else
+
+    apn_dig_t diff = op1 - op2;
+    apn_dig_t b1   = op1 < op2;
+
+    apn_dig_t res  = diff - b_in;
+    apn_dig_t b2   = diff < b_in;
+
+    *result = res;
+    *b_out  = b1 | b2;
+
+#endif
+}
+
+/*
+    Unsigned 64-bit by 64-bit multiplication.
+
+    product = op1 * op2
+
+    low  : Lower 64 bits of the 128-bit product.
+    high : Upper 64 bits of the 128-bit product.
+*/
+static inline void MUL(
+    apn_dig_t op1,
+    apn_dig_t op2,
+    apn_dig_t* low,
+    apn_dig_t* high
+)
+{
+#if defined(APAC_COMPILER_MSVC) || defined(APAC_COMPILER_CLANG_CL)
+
+    #if defined(APAC_ARCH_X64)
+
+        *low = _umul128(op1, op2, high);
+
+    #elif defined(APAC_ARCH_ARM64)
+
+        *low  = op1 * op2;
+        *high = __umulh(op1, op2);
+
+    #endif
+
+#elif defined(APAC_COMPILER_GCC) || defined(APAC_COMPILER_CLANG)
+
+    __uint128_t product = (__uint128_t)op1 * op2;
+
+    *low  = (apn_dig_t)product;
+    *high = (apn_dig_t)(product >> 64);
+
+#endif
+}
 
 #endif

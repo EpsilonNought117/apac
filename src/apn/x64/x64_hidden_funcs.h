@@ -228,4 +228,8 @@ extern int is_zero_sse2(
 	apn_size_t size
 );
 
+/* -------------------------- THRESHOLD TUNING FUNCTIONS ------------------------------ */
+
+void zen4_set_params(void);
+
 #endif

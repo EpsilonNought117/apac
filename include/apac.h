@@ -15,114 +15,91 @@
 
 #include <stddef.h>  // for size_t
 #include <stdbool.h> // for bool and true/false
+/* ------------------------------------------------------------------------------------------ */
+/*                                    COMPILER DETECTION                                      */
+/* ------------------------------------------------------------------------------------------ */
+
+#if defined(__MINGW32__) || defined(__MINGW64__) || defined(MINGW)
+
+    #error "MinGW toolchain is not supported. Please use MSVC, Clang-cl or Clang on Windows."
+
+#elif defined(__clang__) && defined(_MSC_VER)
+
+    #define APAC_COMPILER_CLANG_CL      1
+
+#elif defined(__clang__)
+
+    #define APAC_COMPILER_CLANG         1
+
+#elif defined(_MSC_VER)
+
+    #define APAC_COMPILER_MSVC          1
+
+#elif defined(__GNUC__)
+
+    #define APAC_COMPILER_GCC           1
+
+#else
+
+    #error "Unsupported compiler."
+
+#endif
+
+
+/* ------------------------------------------------------------------------------------------ */
+/*                                 CPU ARCHITECTURE DETECTION                                 */
+/* ------------------------------------------------------------------------------------------ */
+
+#if defined(_M_ARM64EC)
+
+    #error "ARM64EC ABI is not supported."
+
+#elif defined(_M_ARM64) || defined(__aarch64__) || defined(__arm64__)
+
+    #define APAC_ARCH_ARM64            1
+
+#elif defined(_M_X64)   || defined(_M_AMD64)   || \
+      defined(__amd64)  || defined(__amd64__)  || \
+      defined(__x86_64) || defined(__x86_64__)
+
+    #define APAC_ARCH_X64              1
+
+#else
+
+    #error "Unsupported CPU architecture."
+
+#endif
+
+
+/* ------------------------------------------------------------------------------------------ */
+/*                                       SYMBOL VISIBILITY                                    */
+/* ------------------------------------------------------------------------------------------ */
 
 #if defined(_WIN32)
 
-    #if defined(MINGW)
-        #error "MinGW Toolchain compilers are not supported. Please use MSVC, Clang-cl or Clang instead."
-    #endif
-
-    #if defined(_MSC_VER)
-
-        #if defined(_M_X64) || defined(_M_AMD64)
-
-            #define APAC_WIN_X64        1
-
-        #elif defined(_M_ARM64) || defined(_M_ARM64EC) || defined(__aarch64__) || defined(__arm64__)
-
-            #define APAC_WIN_ARM64      1
-
-        #else
-            #error "Unsupported CPU Architecture on Windows."
-        #endif
-
-    #else
-        #error "Unsupported Compiler on Windows. Please use MSVC, Clang-cl or Clang instead."
-    #endif
-
     #if defined(APAC_BUILD_SHARED)
-        // Export symbols when building the DLL
         #define APAC_API __declspec(dllexport)
     #elif defined(LIBAPAC_SHARED)
-        // Import symbols when using the DLL
         #define APAC_API __declspec(dllimport)
     #else
-        // Static library, no import/export needed
-        #define APAC_API
-    #endif
-
-#elif defined(__APPLE__) && defined(__MACH__)
-
-    #if defined(__apple_build_version__)
-
-        #if defined(__x86_64) || defined(__amd64)       || \
-            defined(__x86_64__) || defined(__amd64__)
-
-            #define APAC_MACOS_X64      1
-
-        #elif defined(__aarch64__) || defined(__arm64__)
-
-            #define APAC_MACOS_ARM64    1
-
-        #else
-            #error "Unsupported CPU Architecture on macOS."
-        #endif
-
-    #else
-        #error "Unsupported Compiler on macOS. Only Apple Clang is supported."
-    #endif
-
-    #if defined(APAC_BUILD_SHARED)
-        // Export symbols when building the dylib
-        #define APAC_API __attribute__((visibility("default")))
-    #else
-        // Static library, no visibility attributes needed
-        #define APAC_API
-    #endif
-
-#elif defined(__linux__) || defined(__linux)
-
-    #if defined(__GNUC__) || defined(__clang__)
-
-        #if defined(__x86_64)   || defined(__amd64)     || \
-            defined(__x86_64__) || defined(__amd64__)
-
-            #define APAC_LINUX_X64      1
-
-        #elif defined(__aarch64__) || defined(__arm64__)
-
-            #define APAC_LINUX_ARM64    1
-
-        #else
-            #error "Unsupported CPU Architecture on Linux."
-        #endif
-        
-    #else
-        #error "Unsupported Compiler on Linux. Please use GCC or Clang instead."
-    #endif
-
-    #if defined(APAC_BUILD_SHARED)
-        // Export symbols when building the shared object
-        #define APAC_API __attribute__((visibility("default")))
-    #else
-        // Static library, no visibility attributes needed
         #define APAC_API
     #endif
 
 #else
-    #error "Unsupported Platform. This project supports Windows, macOS and Linux only."
+
+    #if defined(APAC_BUILD_SHARED)
+        #define APAC_API __attribute__((visibility("default")))
+    #else
+        #define APAC_API
+    #endif
+
 #endif
 
 /* ---------------------------------------------------------------------------------------------- */
 /*                                        TYPEDEFS AND ENUMS                                      */
 /* ---------------------------------------------------------------------------------------------- */
 
-#if defined(APAC_WIN_X64)       ||  \
-    defined(APAC_LINUX_X64)     ||  \
-    defined(APAC_MACOS_X64)     ||  \
-    defined(APAC_WIN_ARM64)     ||  \
-    defined(APAC_LINUX_ARM64)   ||  \
-    defined(APAC_MACOS_ARM64)
+#if defined(APAC_ARCH_X64) || defined(APAC_ARCH_ARM64)
     
     typedef unsigned long long  apn_dig_t;      // digit type for arbitrary precision natural numbers
     typedef unsigned long long  apn_size_t;     // count of digits in a arbitrary precision natural number
