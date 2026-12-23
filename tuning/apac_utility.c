@@ -1,6 +1,6 @@
 #include "apac_utility.h"
 
-#if defined(_WIN32) && defined(_MSC_VER)
+#if defined(_WIN32) || defined(_WIN64)
     #include <powrprof.h>
     #pragma comment(lib, "powrprof")
 #endif
