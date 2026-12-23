@@ -7,385 +7,386 @@
     },
     "configurePresets": [
         {
-            "name": "msvc-release",
-            "displayName": "MSVC / Release",
-            "description": "APAC Release build using MSVC. Uses build/msvc-release.",
+            "name": "base",
+            "hidden": true,
             "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "APAC_TESTS": "OFF",
+                "APAC_TUNE": "OFF"
+            }
+        },
+        {
+            "name": "msvc",
+            "hidden": true,
+            "inherits": "base",
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
                 "rhs": "Windows"
-            },
+            }
+        },
+        {
+            "name": "msvc-release",
+            "displayName": "MSVC / Release",
+            "inherits": "msvc",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "APAC_PRESET": "msvc-release",
-                "APAC_TESTS": "OFF",
-                "APAC_TUNE": "OFF",
-                "CMAKE_C_COMPILER": "cl",
-                "CMAKE_CXX_COMPILER": "cl"
+                "CMAKE_BUILD_TYPE": "Release"
             }
         },
         {
             "name": "msvc-debug",
             "displayName": "MSVC / Debug",
-            "description": "APAC Debug build using MSVC. Uses build/msvc-debug.",
-            "binaryDir": "${sourceDir}/build/${presetName}",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Windows"
-            },
+            "inherits": "msvc",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "APAC_PRESET": "msvc-debug",
-                "APAC_TESTS": "OFF",
-                "APAC_TUNE": "OFF",
-                "CMAKE_C_COMPILER": "cl",
-                "CMAKE_CXX_COMPILER": "cl"
+                "CMAKE_BUILD_TYPE": "Debug"
             }
         },
         {
             "name": "msvc-relwithdebinfo",
             "displayName": "MSVC / RelWithDebInfo",
-            "description": "APAC RelWithDebInfo build using MSVC. Uses build/msvc-relwithdebinfo.",
-            "binaryDir": "${sourceDir}/build/${presetName}",
+            "inherits": "msvc",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+            }
+        },
+        {
+            "name": "clang-cl",
+            "hidden": true,
+            "inherits": "base",
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
                 "rhs": "Windows"
             },
+            "toolset": "ClangCL"
+        },
+        {
+            "name": "clang",
+            "hidden": true,
+            "inherits": "base",
+            "condition": {
+                "type": "matches",
+                "string": "${hostSystemName}",
+                "regex": "^(Darwin|Linux)$"
+            },
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-                "APAC_PRESET": "msvc-relwithdebinfo",
-                "APAC_TESTS": "OFF",
-                "APAC_TUNE": "OFF",
-                "CMAKE_C_COMPILER": "cl",
-                "CMAKE_CXX_COMPILER": "cl"
+                "CMAKE_C_COMPILER": "clang"
+            }
+        },
+        {
+            "name": "clang-cl-release",
+            "displayName": "Clang-cl (Windows) / Release",
+            "inherits": "clang-cl",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "clang-release",
+            "displayName": "Clang (Linux/macOS) / Release",
+            "inherits": "clang",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "clang-cl-debug",
+            "displayName": "Clang-cl (Windows) / Debug",
+            "inherits": "clang-cl",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "clang-debug",
+            "displayName": "Clang (Linux/macOS) / Debug",
+            "inherits": "clang",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "clang-cl-relwithdebinfo",
+            "displayName": "Clang-cl (Windows) / RelWithDebInfo",
+            "inherits": "clang-cl",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+            }
+        },
+        {
+            "name": "clang-relwithdebinfo",
+            "displayName": "Clang (Linux/macOS) / RelWithDebInfo",
+            "inherits": "clang",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+            }
+        },
+        {
+            "name": "gcc",
+            "hidden": true,
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            },
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "gcc"
             }
         },
         {
             "name": "gcc-release",
             "displayName": "GCC / Release",
-            "description": "APAC Release build using GCC. Uses build/gcc-release.",
-            "binaryDir": "${sourceDir}/build/${presetName}",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Linux"
-            },
+            "inherits": "gcc",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "APAC_PRESET": "gcc-release",
-                "APAC_TESTS": "OFF",
-                "APAC_TUNE": "OFF",
-                "CMAKE_C_COMPILER": "gcc",
-                "CMAKE_CXX_COMPILER": "g++"
+                "CMAKE_BUILD_TYPE": "Release"
             }
         },
         {
             "name": "gcc-debug",
             "displayName": "GCC / Debug",
-            "description": "APAC Debug build using GCC. Uses build/gcc-debug.",
-            "binaryDir": "${sourceDir}/build/${presetName}",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Linux"
-            },
+            "inherits": "gcc",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "APAC_PRESET": "gcc-debug",
-                "APAC_TESTS": "OFF",
-                "APAC_TUNE": "OFF",
-                "CMAKE_C_COMPILER": "gcc",
-                "CMAKE_CXX_COMPILER": "g++"
+                "CMAKE_BUILD_TYPE": "Debug"
             }
         },
         {
             "name": "gcc-relwithdebinfo",
             "displayName": "GCC / RelWithDebInfo",
-            "description": "APAC RelWithDebInfo build using GCC. Uses build/gcc-relwithdebinfo.",
-            "binaryDir": "${sourceDir}/build/${presetName}",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Linux"
-            },
+            "inherits": "gcc",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-                "APAC_PRESET": "gcc-relwithdebinfo",
-                "APAC_TESTS": "OFF",
-                "APAC_TUNE": "OFF",
-                "CMAKE_C_COMPILER": "gcc",
-                "CMAKE_CXX_COMPILER": "g++"
-            }
-        },
-        {
-            "name": "clang-release",
-            "displayName": "Clang / Release",
-            "description": "APAC Release build using Clang. Uses build/clang-release.",
-            "binaryDir": "${sourceDir}/build/${presetName}",
-            "condition": {
-                "type": "matches",
-                "string": "${hostSystemName}",
-                "regex": "^(Windows|Darwin|Linux)$"
-            },
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "APAC_PRESET": "clang-release",
-                "APAC_TESTS": "OFF",
-                "APAC_TUNE": "OFF",
-                "CMAKE_C_COMPILER": "clang",
-                "CMAKE_CXX_COMPILER": "clang++"
-            }
-        },
-        {
-            "name": "clang-debug",
-            "displayName": "Clang / Debug",
-            "description": "APAC Debug build using Clang. Uses build/clang-debug.",
-            "binaryDir": "${sourceDir}/build/${presetName}",
-            "condition": {
-                "type": "matches",
-                "string": "${hostSystemName}",
-                "regex": "^(Windows|Darwin|Linux)$"
-            },
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "APAC_PRESET": "clang-debug",
-                "APAC_TESTS": "OFF",
-                "APAC_TUNE": "OFF",
-                "CMAKE_C_COMPILER": "clang",
-                "CMAKE_CXX_COMPILER": "clang++"
-            }
-        },
-        {
-            "name": "clang-relwithdebinfo",
-            "displayName": "Clang / RelWithDebInfo",
-            "description": "APAC RelWithDebInfo build using Clang. Uses build/clang-relwithdebinfo.",
-            "binaryDir": "${sourceDir}/build/${presetName}",
-            "condition": {
-                "type": "matches",
-                "string": "${hostSystemName}",
-                "regex": "^(Windows|Darwin|Linux)$"
-            },
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-                "APAC_PRESET": "clang-relwithdebinfo",
-                "APAC_TESTS": "OFF",
-                "APAC_TUNE": "OFF",
-                "CMAKE_C_COMPILER": "clang",
-                "CMAKE_CXX_COMPILER": "clang++"
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo"
             }
         }
     ],
     "buildPresets": [
         {
-            "name": "msvc-release",
-            "configurePreset": "msvc-release",
+            "name": "msvc",
+            "hidden": true,
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
                 "rhs": "Windows"
-            },
+            }
+        },
+        {
+            "name": "msvc-release",
+            "inherits": "msvc",
+            "configurePreset": "msvc-release",
             "configuration": "Release"
         },
         {
             "name": "msvc-debug",
+            "inherits": "msvc",
             "configurePreset": "msvc-debug",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Windows"
-            },
             "configuration": "Debug"
         },
         {
             "name": "msvc-relwithdebinfo",
+            "inherits": "msvc",
             "configurePreset": "msvc-relwithdebinfo",
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "clang-cl",
+            "hidden": true,
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
                 "rhs": "Windows"
-            },
+            }
+        },
+        {
+            "name": "clang",
+            "hidden": true,
+            "condition": {
+                "type": "matches",
+                "string": "${hostSystemName}",
+                "regex": "^(Darwin|Linux)$"
+            }
+        },
+        {
+            "name": "clang-cl-release",
+            "inherits": "clang-cl",
+            "configurePreset": "clang-cl-release",
+            "configuration": "Release"
+        },
+        {
+            "name": "clang-release",
+            "inherits": "clang",
+            "configurePreset": "clang-release",
+            "configuration": "Release"
+        },
+        {
+            "name": "clang-cl-debug",
+            "inherits": "clang-cl",
+            "configurePreset": "clang-cl-debug",
+            "configuration": "Debug"
+        },
+        {
+            "name": "clang-debug",
+            "inherits": "clang",
+            "configurePreset": "clang-debug",
+            "configuration": "Debug"
+        },
+        {
+            "name": "clang-cl-relwithdebinfo",
+            "inherits": "clang-cl",
+            "configurePreset": "clang-cl-relwithdebinfo",
             "configuration": "RelWithDebInfo"
         },
         {
-            "name": "gcc-release",
-            "configurePreset": "gcc-release",
+            "name": "clang-relwithdebinfo",
+            "inherits": "clang",
+            "configurePreset": "clang-relwithdebinfo",
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "gcc",
+            "hidden": true,
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
                 "rhs": "Linux"
-            },
+            }
+        },
+        {
+            "name": "gcc-release",
+            "inherits": "gcc",
+            "configurePreset": "gcc-release",
             "configuration": "Release"
         },
         {
             "name": "gcc-debug",
+            "inherits": "gcc",
             "configurePreset": "gcc-debug",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Linux"
-            },
             "configuration": "Debug"
         },
         {
             "name": "gcc-relwithdebinfo",
+            "inherits": "gcc",
             "configurePreset": "gcc-relwithdebinfo",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Linux"
-            },
-            "configuration": "RelWithDebInfo"
-        },
-        {
-            "name": "clang-release",
-            "configurePreset": "clang-release",
-            "condition": {
-                "type": "matches",
-                "string": "${hostSystemName}",
-                "regex": "^(Windows|Darwin|Linux)$"
-            },
-            "configuration": "Release"
-        },
-        {
-            "name": "clang-debug",
-            "configurePreset": "clang-debug",
-            "condition": {
-                "type": "matches",
-                "string": "${hostSystemName}",
-                "regex": "^(Windows|Darwin|Linux)$"
-            },
-            "configuration": "Debug"
-        },
-        {
-            "name": "clang-relwithdebinfo",
-            "configurePreset": "clang-relwithdebinfo",
-            "condition": {
-                "type": "matches",
-                "string": "${hostSystemName}",
-                "regex": "^(Windows|Darwin|Linux)$"
-            },
             "configuration": "RelWithDebInfo"
         }
     ],
     "testPresets": [
         {
-            "name": "msvc-release",
-            "configurePreset": "msvc-release",
+            "name": "test-base",
+            "hidden": true,
             "output": {
                 "outputOnFailure": true
-            },
+            }
+        },
+        {
+            "name": "msvc",
+            "hidden": true,
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
                 "rhs": "Windows"
             },
+            "inherits": "test-base"
+        },
+        {
+            "name": "msvc-release",
+            "inherits": "msvc",
+            "configurePreset": "msvc-release",
             "configuration": "Release"
         },
         {
             "name": "msvc-debug",
+            "inherits": "msvc",
             "configurePreset": "msvc-debug",
-            "output": {
-                "outputOnFailure": true
-            },
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Windows"
-            },
             "configuration": "Debug"
         },
         {
             "name": "msvc-relwithdebinfo",
+            "inherits": "msvc",
             "configurePreset": "msvc-relwithdebinfo",
-            "output": {
-                "outputOnFailure": true
-            },
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "clang-cl",
+            "hidden": true,
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
                 "rhs": "Windows"
             },
+            "inherits": "test-base"
+        },
+        {
+            "name": "clang",
+            "hidden": true,
+            "condition": {
+                "type": "matches",
+                "string": "${hostSystemName}",
+                "regex": "^(Darwin|Linux)$"
+            },
+            "inherits": "test-base"
+        },
+        {
+            "name": "clang-cl-release",
+            "inherits": "clang-cl",
+            "configurePreset": "clang-cl-release",
+            "configuration": "Release"
+        },
+        {
+            "name": "clang-release",
+            "inherits": "clang",
+            "configurePreset": "clang-release",
+            "configuration": "Release"
+        },
+        {
+            "name": "clang-cl-debug",
+            "inherits": "clang-cl",
+            "configurePreset": "clang-cl-debug",
+            "configuration": "Debug"
+        },
+        {
+            "name": "clang-debug",
+            "inherits": "clang",
+            "configurePreset": "clang-debug",
+            "configuration": "Debug"
+        },
+        {
+            "name": "clang-cl-relwithdebinfo",
+            "inherits": "clang-cl",
+            "configurePreset": "clang-cl-relwithdebinfo",
             "configuration": "RelWithDebInfo"
         },
         {
-            "name": "gcc-release",
-            "configurePreset": "gcc-release",
-            "output": {
-                "outputOnFailure": true
-            },
+            "name": "clang-relwithdebinfo",
+            "inherits": "clang",
+            "configurePreset": "clang-relwithdebinfo",
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "gcc",
+            "hidden": true,
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
                 "rhs": "Linux"
             },
+            "inherits": "test-base"
+        },
+        {
+            "name": "gcc-release",
+            "inherits": "gcc",
+            "configurePreset": "gcc-release",
             "configuration": "Release"
         },
         {
             "name": "gcc-debug",
+            "inherits": "gcc",
             "configurePreset": "gcc-debug",
-            "output": {
-                "outputOnFailure": true
-            },
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Linux"
-            },
             "configuration": "Debug"
         },
         {
             "name": "gcc-relwithdebinfo",
+            "inherits": "gcc",
             "configurePreset": "gcc-relwithdebinfo",
-            "output": {
-                "outputOnFailure": true
-            },
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Linux"
-            },
-            "configuration": "RelWithDebInfo"
-        },
-        {
-            "name": "clang-release",
-            "configurePreset": "clang-release",
-            "output": {
-                "outputOnFailure": true
-            },
-            "condition": {
-                "type": "matches",
-                "string": "${hostSystemName}",
-                "regex": "^(Windows|Darwin|Linux)$"
-            },
-            "configuration": "Release"
-        },
-        {
-            "name": "clang-debug",
-            "configurePreset": "clang-debug",
-            "output": {
-                "outputOnFailure": true
-            },
-            "condition": {
-                "type": "matches",
-                "string": "${hostSystemName}",
-                "regex": "^(Windows|Darwin|Linux)$"
-            },
-            "configuration": "Debug"
-        },
-        {
-            "name": "clang-relwithdebinfo",
-            "configurePreset": "clang-relwithdebinfo",
-            "output": {
-                "outputOnFailure": true
-            },
-            "condition": {
-                "type": "matches",
-                "string": "${hostSystemName}",
-                "regex": "^(Windows|Darwin|Linux)$"
-            },
             "configuration": "RelWithDebInfo"
         }
     ]

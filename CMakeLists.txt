@@ -4,442 +4,190 @@
 # |                                                                           |
 # O---------------------------------------------------------------------------O
 
-# --- CHECKS --------------------------------------------------------------------
-
 cmake_minimum_required(VERSION 3.26)
 
-project(apac)
+project(apac LANGUAGES C)
 
-enable_testing()
+# --- Visual Studio parallel compilation ------------------------------------------------
 
-# Requires a 64-bit target architecture
-if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+if(CMAKE_GENERATOR MATCHES "^Visual Studio ")
 
-    message(FATAL_ERROR
-        "This project requires a 64-bit target architecture. "
-        "Detected a ${CMAKE_SIZEOF_VOID_P}-byte pointer width."
+    list(APPEND CMAKE_VS_GLOBALS
+        "UseMultiToolTask=true"
+        "EnforceProcessCountAcrossBuilds=true"
     )
 
 endif()
 
-# Detect CPU ISA
+# --- Build options --------------------------------------------------------------------
 
-string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" APAC_SYSTEM_PROCESSOR)
+option(APAC_SHARED  "Build apac as a shared library"     OFF)
+option(APAC_TESTS   "Build property tests"               OFF)
+option(APAC_TUNE    "Build performance tuning utility"   OFF)
 
-if (APAC_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|x64)$")
+# --- Target architecture --------------------------------------------------------------
 
-    set(APAC_SYSTEM_ARCH "x64")
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
 
-elseif (APAC_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    message(FATAL_ERROR "APAC requires a 64-bit target.")
 
-    set(APAC_SYSTEM_ARCH "arm64")
+endif()
+
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" cpu)
+
+if(cpu MATCHES "^(x86_64|amd64|x64)$")
+
+    set(default_arch x64)
+
+elseif(cpu MATCHES "^(aarch64|arm64)$")
+
+    set(default_arch arm64)
 
 else()
 
     message(FATAL_ERROR
-        "Unsupported CPU ISA: ${CMAKE_SYSTEM_PROCESSOR}. "
-        "Supported ISAs are x86-64/AMD64 and AArch64/ARM64."
+        "Unsupported processor: ${CMAKE_SYSTEM_PROCESSOR}"
     )
 
 endif()
 
-if (DEFINED APAC_ARCH)
+set(APAC_ARCH "${default_arch}" CACHE STRING "Target architecture")
 
-    set(APAC_ARCH_WAS_SPECIFIED TRUE)
-
-else()
-
-    set(APAC_ARCH_WAS_SPECIFIED FALSE)
-
-endif()
-
-set(APAC_ARCH "${APAC_SYSTEM_ARCH}" CACHE STRING "Target architecture (x64 or arm64)")
 set_property(CACHE APAC_ARCH PROPERTY STRINGS x64 arm64)
 
 string(TOLOWER "${APAC_ARCH}" APAC_ARCH)
 
-if (NOT APAC_ARCH MATCHES "^(x64|arm64)$")
+if(NOT APAC_ARCH MATCHES "^(x64|arm64)$")
 
-    message(FATAL_ERROR "Unsupported APAC_ARCH: '${APAC_ARCH}'. Use x64 or arm64.")
-
-endif()
-
-set(APAC_CPU_IS_X64   FALSE)
-set(APAC_CPU_IS_ARM64 FALSE)
-
-if (APAC_ARCH STREQUAL "x64")
-
-    set(APAC_CPU_IS_X64 TRUE)
-
-else()
-
-    set(APAC_CPU_IS_ARM64 TRUE)
+    message(FATAL_ERROR
+        "Invalid APAC_ARCH '${APAC_ARCH}'. Use x64 or arm64."
+    )
 
 endif()
 
-message(STATUS "Selected APAC architecture: ${APAC_ARCH}")
+# --- Compiler and assembler selection -------------------------------------------------
 
-# Detect platform and compiler
+set(compiler   "${CMAKE_C_COMPILER_ID}")
+set(assembler  ASM)
 
-set(APAC_C11_COMPILER_IS_MSVC        FALSE)
-set(APAC_C11_COMPILER_IS_CLANG_CL    FALSE)
-set(APAC_C11_COMPILER_IS_APPLE_CLANG FALSE)
-set(APAC_C11_COMPILER_IS_GCC_CLANG   FALSE)
+if(WIN32)
 
-if (WIN32)
+    if(MINGW)
 
-    message(STATUS "Target platform: Windows")
-
-    if (MINGW)
-
-        message(FATAL_ERROR "Unsupported toolchain on Windows: MinGW (GCC/Clang). "
-                            "Supported toolchains are MSVC, Visual Studio Clang-cl, "
-                            "and non-MinGW LLVM Clang."
+        message(FATAL_ERROR
+            "MinGW is unsupported, including GCC and Clang."
         )
 
-    endif()
+    elseif(compiler STREQUAL "Clang")
 
-    if (NOT CMAKE_C_COMPILER_ID STREQUAL CMAKE_CXX_COMPILER_ID)
+        # clang-cl and manually selected clang must target the MSVC ABI.
 
-        message(FATAL_ERROR "The C and C++ compilers must use the same toolchain. "
-                            "Detected C: ${CMAKE_C_COMPILER_ID}; "
-                            "C++: ${CMAKE_CXX_COMPILER_ID}."
-        )
+        if(NOT CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
 
-    endif()
-
-    if (CMAKE_C_COMPILER_ID STREQUAL "MSVC")
-
-        set(APAC_C11_COMPILER_IS_MSVC TRUE)
-        message(STATUS "Selected C11 compiler: MSVC (version ${CMAKE_C_COMPILER_VERSION})")
-
-    elseif (CMAKE_C_COMPILER_ID STREQUAL "Clang")
-
-        string(TOLOWER "${CMAKE_C_COMPILER_TARGET};${CMAKE_CXX_COMPILER_TARGET}" APAC_COMPILER_TARGET_LOWER)
-
-        if (CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
-
-            execute_process(
-                COMMAND "${CMAKE_C_COMPILER}" -dumpmachine
-                OUTPUT_VARIABLE APAC_CLANG_C_TARGET
-                OUTPUT_STRIP_TRAILING_WHITESPACE
-                ERROR_QUIET
-            )
-
-            execute_process(
-                COMMAND "${CMAKE_CXX_COMPILER}" -dumpmachine
-                OUTPUT_VARIABLE APAC_CLANG_CXX_TARGET
-                OUTPUT_STRIP_TRAILING_WHITESPACE
-                ERROR_QUIET
-            )
-
-            string(TOLOWER "${APAC_CLANG_C_TARGET};${APAC_CLANG_CXX_TARGET}" APAC_CLANG_TARGET_LOWER)
-            string(APPEND APAC_COMPILER_TARGET_LOWER ";${APAC_CLANG_TARGET_LOWER}")
-
-        endif()
-
-        file(REAL_PATH "${CMAKE_C_COMPILER}" APAC_CLANG_C_PATH)
-        file(REAL_PATH "${CMAKE_CXX_COMPILER}" APAC_CLANG_CXX_PATH)
-        file(TO_CMAKE_PATH "${APAC_CLANG_C_PATH}" APAC_CLANG_C_PATH)
-        file(TO_CMAKE_PATH "${APAC_CLANG_CXX_PATH}" APAC_CLANG_CXX_PATH)
-        string(TOLOWER "${APAC_CLANG_C_PATH};${APAC_CLANG_CXX_PATH}" APAC_CLANG_COMPILER_PATHS_LOWER)
-
-        if (APAC_COMPILER_TARGET_LOWER MATCHES "mingw|windows-gnu" OR
-            APAC_CLANG_COMPILER_PATHS_LOWER MATCHES "mingw")
-
-            message(FATAL_ERROR "Unsupported toolchain on Windows: MinGW (GCC/Clang). "
-                                "Use MSVC, clang-cl from Visual Studio Build Tools, or regular "
-                                "non-MinGW LLVM Clang."
+            message(FATAL_ERROR
+                "Clang must target the MSVC ABI. MinGW is unsupported."
             )
 
         endif()
 
-        if (CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC" AND
-            CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        if(NOT CMAKE_C_COMPILER_FRONTEND_VARIANT MATCHES "^(MSVC|GNU)$")
 
-            # clang-cl must come from Visual Studio Build Tools.
-            string(TOLOWER "${APAC_CLANG_C_PATH}" APAC_CLANG_C_PATH_LOWER)
-            string(TOLOWER "${APAC_CLANG_CXX_PATH}" APAC_CLANG_CXX_PATH_LOWER)
-
-            if (NOT APAC_CLANG_C_PATH_LOWER MATCHES "microsoft visual studio|/vc/tools/llvm/" OR
-                NOT APAC_CLANG_CXX_PATH_LOWER MATCHES "microsoft visual studio|/vc/tools/llvm/")
-
-                message(FATAL_ERROR "clang-cl must be the copy supplied by Visual Studio Build Tools. "
-                                    "Detected compiler: ${CMAKE_C_COMPILER}"
-                )
-
-            endif()
-
-            set(APAC_C11_COMPILER_IS_CLANG_CL TRUE)
-            message(STATUS "Selected C11 compiler: Clang-cl (version ${CMAKE_C_COMPILER_VERSION})")
-
-        elseif (CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU" AND
-                CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
-
-            set(APAC_C11_COMPILER_IS_GCC_CLANG TRUE)
-            message(STATUS "Selected C11 compiler: LLVM Clang (GNU-style driver, version ${CMAKE_C_COMPILER_VERSION})")
-
-        else()
-
-            message(FATAL_ERROR "The C and C++ Clang drivers must both use either the MSVC or GNU-style frontend.")
+            message(FATAL_ERROR
+                "Unsupported Clang frontend. Use clang-cl or MSVC-targeting clang."
+            )
 
         endif()
 
-    else()
+    elseif(NOT compiler STREQUAL "MSVC")
 
-        message(FATAL_ERROR "Unsupported C11 compiler on Windows: ${CMAKE_C_COMPILER_ID}. "
-                            "Supported compilers are MSVC, Visual Studio Clang-cl, "
-                            "and non-MinGW LLVM Clang."
+        message(FATAL_ERROR
+            "Windows supports only MSVC, clang-cl and MSVC-targeting clang."
         )
 
     endif()
 
-    if (APAC_CPU_IS_X64)
+    if(APAC_ARCH STREQUAL "x64")
 
-        message(STATUS "Target processor ISA: x86-64/AMD64")
-        enable_language(ASM_MASM)
-
-    elseif (APAC_CPU_IS_ARM64)
-
-        message(STATUS "Target processor ISA: AArch64/ARM64")
-        enable_language(ASM_MARMASM)
+        set(assembler ASM_MASM)
 
     else()
 
-        message(FATAL_ERROR "Unsupported processor ISA on Windows: ${CMAKE_SYSTEM_PROCESSOR}. "
-                            "Supported ISAs are x86-64/AMD64 and AArch64/ARM64."
-        )
+        set(assembler ASM_MARMASM)
 
     endif()
 
-elseif (APPLE)
+elseif(APPLE)
 
-    message(STATUS "Target platform: macOS")
+    if(NOT compiler STREQUAL "AppleClang")
 
-    if (CMAKE_C_COMPILER_ID STREQUAL "AppleClang" AND
-        CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
-
-        set(APAC_C11_COMPILER_IS_APPLE_CLANG TRUE)
-        message(STATUS "Selected C11 compiler: Apple Clang (version ${CMAKE_C_COMPILER_VERSION})")
-
-    else()
-
-        message(FATAL_ERROR "Unsupported C11 compiler on macOS: ${CMAKE_C_COMPILER_ID}. "
-                            "Only Apple Clang is supported."
-        )
+        message(FATAL_ERROR "macOS requires Apple Clang.")
 
     endif()
 
-    if (APAC_CPU_IS_X64 OR APAC_CPU_IS_ARM64)
+elseif(LINUX)
 
-        message(STATUS "Target processor ISA: ${CMAKE_SYSTEM_PROCESSOR}")
-        enable_language(ASM)
+    if(NOT compiler MATCHES "^(GNU|Clang)$")
 
-    else()
-
-        message(FATAL_ERROR "Unsupported processor ISA on macOS: ${CMAKE_SYSTEM_PROCESSOR}. "
-                            "Supported ISAs are x86-64 and ARM64."
-        )
-
-    endif()
-
-elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-
-    message(STATUS "Target platform: Linux")
-
-    if (CMAKE_C_COMPILER_ID STREQUAL "GNU" AND
-        CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-
-        set(APAC_C11_COMPILER_IS_GCC_CLANG TRUE)
-        message(STATUS "Selected C11 compiler: GCC (version ${CMAKE_C_COMPILER_VERSION})")
-
-    elseif (CMAKE_C_COMPILER_ID STREQUAL "Clang" AND
-            CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-
-        set(APAC_C11_COMPILER_IS_GCC_CLANG TRUE)
-        message(STATUS "Selected C11 compiler: Clang (version ${CMAKE_C_COMPILER_VERSION})")
-
-    else()
-
-        message(FATAL_ERROR "Unsupported C11 compiler on Linux: ${CMAKE_C_COMPILER_ID}. "
-                            "Supported compilers are GCC and Clang."
-        )
-
-    endif()
-
-    if (APAC_CPU_IS_X64 OR APAC_CPU_IS_ARM64)
-
-        message(STATUS "Target processor ISA: ${CMAKE_SYSTEM_PROCESSOR}")
-        enable_language(ASM)
-
-    else()
-
-        message(FATAL_ERROR "Unsupported processor ISA on Linux: ${CMAKE_SYSTEM_PROCESSOR}. "
-                            "Supported ISAs are x86-64 and AArch64/ARM64."
-        )
+        message(FATAL_ERROR "Linux requires GCC or Clang.")
 
     endif()
 
 else()
 
-    message(FATAL_ERROR "Unsupported target platform. "
-                        "This project supports Windows, macOS and Linux only."
-    )
+    message(FATAL_ERROR "Unsupported platform: ${CMAKE_SYSTEM_NAME}")
 
 endif()
 
-# Validate the selected CMake configure preset
+enable_language(${assembler})
 
-set(APAC_PRESET "" CACHE STRING "APAC configure preset")
+# --- C11 compiler settings ------------------------------------------------------------
 
-if (NOT APAC_PRESET STREQUAL "")
+set(CMAKE_C_STANDARD           11)
+set(CMAKE_C_STANDARD_REQUIRED  ON)
+set(CMAKE_C_EXTENSIONS         OFF)
 
-    if (NOT APAC_PRESET MATCHES "^(msvc|clang|gcc)-(release|debug|relwithdebinfo)$")
+set(prefix_map "-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")
 
-        message(FATAL_ERROR "Unknown APAC preset: ${APAC_PRESET}")
+if(compiler STREQUAL "MSVC")
 
-    endif()
+    set(prefix_map "/d1trimfile:${CMAKE_SOURCE_DIR}/")
 
-    set(APAC_PRESET_COMPILER "${CMAKE_MATCH_1}")
-    set(APAC_PRESET_CONFIG   "${CMAKE_MATCH_2}")
+elseif(WIN32 AND CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
 
-    if (WIN32)
-
-        if (NOT APAC_PRESET_COMPILER STREQUAL "msvc" AND
-            NOT APAC_PRESET_COMPILER STREQUAL "clang")
-
-            message(FATAL_ERROR "Preset '${APAC_PRESET}' is not supported on Windows. "
-                                "Use an msvc-* or clang-* preset."
-            )
-
-        endif()
-
-    elseif (APPLE)
-
-        if (NOT APAC_PRESET_COMPILER STREQUAL "clang")
-
-            message(FATAL_ERROR "Preset '${APAC_PRESET}' is not supported on macOS. "
-                                "Only clang-* presets are supported."
-            )
-
-        endif()
-
-    elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-
-        if (NOT APAC_PRESET_COMPILER STREQUAL "gcc" AND
-            NOT APAC_PRESET_COMPILER STREQUAL "clang")
-
-            message(FATAL_ERROR "Preset '${APAC_PRESET}' is not supported on Linux. "
-                                "Use a gcc-* or clang-* preset."
-            )
-
-        endif()
-
-    endif()
-
-    if (APAC_PRESET_CONFIG STREQUAL "release")
-
-        set(APAC_EXPECTED_BUILD_TYPE "Release")
-
-    elseif (APAC_PRESET_CONFIG STREQUAL "debug")
-
-        set(APAC_EXPECTED_BUILD_TYPE "Debug")
-
-    else()
-
-        set(APAC_EXPECTED_BUILD_TYPE "RelWithDebInfo")
-
-    endif()
-
-    if (NOT CMAKE_BUILD_TYPE STREQUAL APAC_EXPECTED_BUILD_TYPE)
-
-        message(FATAL_ERROR "Preset '${APAC_PRESET}' requires "
-                            "CMAKE_BUILD_TYPE=${APAC_EXPECTED_BUILD_TYPE}, "
-                            "but got '${CMAKE_BUILD_TYPE}'."
-        )
-
-    endif()
-
-    if (APAC_PRESET_COMPILER STREQUAL "msvc" AND
-        NOT APAC_C11_COMPILER_IS_MSVC)
-
-        message(FATAL_ERROR "Preset '${APAC_PRESET}' requires MSVC (cl.exe). "
-                            "Detected compiler: ${CMAKE_C_COMPILER_ID} (${CMAKE_C_COMPILER})."
-        )
-
-    elseif (APAC_PRESET_COMPILER STREQUAL "gcc" AND
-            NOT CMAKE_C_COMPILER_ID STREQUAL "GNU")
-
-        message(FATAL_ERROR "Preset '${APAC_PRESET}' requires GCC. "
-                            "Detected compiler: ${CMAKE_C_COMPILER_ID} (${CMAKE_C_COMPILER})."
-        )
-
-    elseif (APAC_PRESET_COMPILER STREQUAL "clang")
-
-        if (WIN32 AND
-            NOT APAC_C11_COMPILER_IS_CLANG_CL AND
-            NOT APAC_C11_COMPILER_IS_GCC_CLANG)
-
-            message(FATAL_ERROR "Preset '${APAC_PRESET}' requires Clang. "
-                                "Detected compiler: ${CMAKE_C_COMPILER_ID} (${CMAKE_C_COMPILER})."
-            )
-
-        elseif (APPLE AND NOT APAC_C11_COMPILER_IS_APPLE_CLANG)
-
-            message(FATAL_ERROR "Preset '${APAC_PRESET}' requires Apple Clang. "
-                                "Detected compiler: ${CMAKE_C_COMPILER_ID} (${CMAKE_C_COMPILER})."
-            )
-
-        elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND
-                NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
-
-            message(FATAL_ERROR "Preset '${APAC_PRESET}' requires Clang. "
-                                "Detected compiler: ${CMAKE_C_COMPILER_ID} (${CMAKE_C_COMPILER})."
-            )
-
-        endif()
-
-    endif()
+    string(PREPEND prefix_map "/clang:")
 
 endif()
 
-# --- COMPILER ARGUMENTS ---------------------------------------------------------
+add_compile_options("$<$<COMPILE_LANGUAGE:C>:${prefix_map}>")
 
-if (APAC_C11_COMPILER_IS_MSVC)
+# --- Library target -------------------------------------------------------------------
 
-    # MSVC (cl.exe)
-    add_compile_options(
-        $<$<COMPILE_LANGUAGE:C>:/d1trimfile:${CMAKE_SOURCE_DIR}/>
-        $<$<COMPILE_LANGUAGE:C>:/std:c11>
+if(APAC_SHARED)
+
+    add_library(apac SHARED)
+
+    target_compile_definitions(apac
+        PRIVATE   $<$<COMPILE_LANGUAGE:C>:APAC_BUILD_SHARED>
+        INTERFACE $<$<COMPILE_LANGUAGE:C>:LIBAPAC_SHARED>
     )
 
-elseif (APAC_C11_COMPILER_IS_CLANG_CL)
+else()
 
-    # clang-cl (MSVC-compatible driver)
-    add_compile_options(
-        $<$<COMPILE_LANGUAGE:C>:/clang:-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=>
-        $<$<COMPILE_LANGUAGE:C>:/std:c11>
-    )
-
-elseif (APAC_C11_COMPILER_IS_GCC_CLANG OR APAC_C11_COMPILER_IS_APPLE_CLANG)
-
-    # GCC / Clang (Linux, Unix, macOS)
-    add_compile_options(
-        $<$<COMPILE_LANGUAGE:C>:-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=>
-        $<$<COMPILE_LANGUAGE:C>:-std=c11>
-    )
+    add_library(apac STATIC)
 
 endif()
 
-# --- BUILD OPTIONS -------------------------------------------------------------
+target_include_directories(apac PUBLIC
+    "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+)
 
-option(APAC_SHARED   "Build apac as a shared library"   OFF)
-option(APAC_TESTS    "Build property tests"             OFF)
-option(APAC_TUNE     "Build performance tuning utility" OFF)
+target_compile_definitions(apac PRIVATE
+    $<$<AND:$<COMPILE_LANGUAGE:C>,$<CONFIG:Release,RelWithDebInfo>>:APAC_DISABLE_ASSERT>
+)
 
-# --- Single-Threaded C Sources -------------------------------------------------
+# --- Single-threaded sources ----------------------------------------------------------
 
-set(st_c_sources
+set(st_funcs
 
     # MISCELLANEOUS
 
@@ -476,23 +224,28 @@ set(st_c_sources
     "src/apn/commons/karatsuba_sqr.c"
     "src/apn/commons/karatsuba_mul.c"
     "src/apn/commons/ntt_mul.c"
-    
+
     "src/apn/commons/ntt_scalar.c"
     "src/apn/commons/reduce_mod_p.c"
 )
 
-# --- Multi-Threaded C Sources --------------------------------------------------
+# --- Multi-threaded sources -----------------------------------------------------------
 
-set (mt_c_sources
+set(mt_funcs
 
 )
 
-# --- x64 specific sources ------------------------------------------------------
+target_sources(apac PRIVATE
+    ${mt_funcs}
+    ${st_funcs}
+)
 
-if (APAC_CPU_IS_X64)
+# --- x64 sources ----------------------------------------------------------------------
 
-    # Common C sources (always used on x64)
-    set(x64_c_sources
+if(APAC_ARCH STREQUAL "x64")
+
+    target_sources(apac PRIVATE
+        "src/apn/x64/x64_hidden_funcs.h"
 
         "src/apn/x64/c_src/set.c"
         "src/apn/x64/c_src/cmp.c"
@@ -502,13 +255,9 @@ if (APAC_CPU_IS_X64)
         "src/apn/x64/c_src/cpu_params.c"
     )
 
-    # ABI-specific assembly sources
-    if (WIN32)
+    if(WIN32)
 
-        message(STATUS "Using MS-ABI x86-64 assembly sources")
-
-        set(x64_asm_sources
-        
+        target_sources(apac PRIVATE
             "src/apn/x64/asm_src/ms_abi/add_sub_n.asm"
             "src/apn/x64/asm_src/ms_abi/add_sub_one.asm"
             "src/apn/x64/asm_src/ms_abi/mul_bc.asm"
@@ -520,13 +269,10 @@ if (APAC_CPU_IS_X64)
             "src/apn/x64/asm_src/ms_abi/lshift_lt64.asm"
             "src/apn/x64/asm_src/ms_abi/rshift_lt64.asm"
         )
-    
-    elseif (APPLE OR LINUX)
 
-        message(STATUS "Using SysV-ABI x86-64 assembly sources")
+    else()
 
-        set(x64_asm_sources
-
+        target_sources(apac PRIVATE
             "src/apn/x64/asm_src/sysv_abi/add_sub_n.s"
             "src/apn/x64/asm_src/sysv_abi/add_sub_one.s"
             "src/apn/x64/asm_src/sysv_abi/mul_bc.s"
@@ -541,55 +287,24 @@ if (APAC_CPU_IS_X64)
 
     endif()
 
-    set(isa_sources "src/apn/x64/x64_hidden_funcs.h" ${x64_c_sources} ${x64_asm_sources})
+# --- ARM64 sources --------------------------------------------------------------------
 
-# --- AArch64/ARM64 specific sources --------------------------------------------------
-
-elseif (APAC_CPU_IS_ARM64)
+elseif(APAC_ARCH STREQUAL "arm64")
 
 endif()
 
-# --- BUILDING DLL/STATIC -------------------------------------------------------
-
-set(apac_sources ${mt_c_sources} ${st_c_sources} ${isa_sources})
-
-if(APAC_SHARED)
-
-    add_library(apac SHARED ${apac_sources})
-
-    target_compile_definitions(apac PRIVATE $<$<COMPILE_LANGUAGE:C>:APAC_BUILD_SHARED>)
-    
-else()
-
-    add_library(apac STATIC ${apac_sources})
-
-endif()
-
-set(apac_target apac)
-
-target_compile_definitions(${apac_target} PRIVATE
-    "$<$<AND:$<COMPILE_LANGUAGE:C>,$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>>:APAC_DISABLE_ASSERT>"
-)
-
-# --- INSTALL -------------------------------------------------------------------
+# --- Installation ---------------------------------------------------------------------
 
 include(GNUInstallDirs)
 
-install(TARGETS ${apac_target}
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-)
+install(TARGETS apac)
+install(FILES include/apac.h TYPE INCLUDE)
 
-install(FILES "${PROJECT_SOURCE_DIR}/include/apac.h"
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
-)
+# --- Property tests -------------------------------------------------------------------
 
-# --- APAC TESTS ----------------------------------------------------------------
+enable_testing()
 
-if (APAC_TESTS)
-
-    message(STATUS "Building APAC tests")
+if(APAC_TESTS)
 
     set(APAC_TEST_SOURCES
 
@@ -605,48 +320,34 @@ if (APAC_TESTS)
         "tests/test_apn_sub_one.c"
         "tests/test_apn_sub_n.c"
         "tests/test_apn_sub.c"
-        
+
         "tests/test_apn_neg.c"
 
         "tests/test_apn_lshift.c"
         "tests/test_apn_rshift.c"
-    
+
         "tests/test_apn_mul_one.c"
         "tests/test_apn_addmul_one.c"
         "tests/test_apn_submul_one.c"
         "tests/test_apn_div_one.c"
-        
+
         "tests/test_apn_mul_n.c"
         "tests/test_apn_sqr.c"
-        "tests/test_apn_mul.c"    
+        "tests/test_apn_mul.c"
         "tests/test_apn_div.c"
     )
 
-    foreach(test_src ${APAC_TEST_SOURCES})
+    foreach(test_src IN LISTS APAC_TEST_SOURCES)
 
-        get_filename_component(test_name ${test_src} NAME_WE)
+        get_filename_component(test_name "${test_src}" NAME_WE)
 
-        add_executable(${test_name}
-            ${test_src}
-        )
+        add_executable(${test_name} "${test_src}")
 
-        target_link_libraries(${test_name} PRIVATE
-            ${apac_target}
-        )
-
-        if(APAC_SHARED)
-            target_compile_definitions(${test_name} PRIVATE
-                $<$<COMPILE_LANGUAGE:C>:LIBAPAC_SHARED>
-            )
-        endif()
-
-        target_include_directories(${test_name} PRIVATE
-            ${PROJECT_SOURCE_DIR}/include
-            ${PROJECT_SOURCE_DIR}/src/header
-        )
+        target_link_libraries(${test_name} PRIVATE apac)
+        target_include_directories(${test_name} PRIVATE src/header)
 
         add_test(
-            NAME ${test_name}
+            NAME    ${test_name}
             COMMAND ${test_name}
         )
 
@@ -654,27 +355,15 @@ if (APAC_TESTS)
 
 endif()
 
-# --- APN TUNING ----------------------------------------------------------------
+# --- Tuning utility -------------------------------------------------------------------
 
-if (APAC_TUNE)
-
-    message(STATUS "Building tuning utility")
+if(APAC_TUNE)
 
     add_executable(apac_tune
         "tuning/apac_tune.c"
         "tuning/apac_utility.c"
     )
 
-    if(APAC_SHARED)
-        target_compile_definitions(apac_tune PRIVATE
-            $<$<COMPILE_LANGUAGE:C>:LIBAPAC_SHARED>
-        )
-    endif()
-
-    target_link_libraries(apac_tune PRIVATE ${apac_target})
-
-    target_include_directories(apac_tune PRIVATE
-        ${CMAKE_SOURCE_DIR}/include
-    )
+    target_link_libraries(apac_tune PRIVATE apac)
 
 endif()
